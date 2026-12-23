@@ -15,9 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,6 +28,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -89,12 +90,21 @@ private val SECTION_STARTS = listOf(0, 9, 14, 16)
 
 @Composable
 internal fun KeyboardArea(modifier: Modifier = Modifier, onKey: (CKey) -> Unit) {
-    val state = rememberLazyListState()
+    val state = rememberScrollState()
     val scope = rememberCoroutineScope()
-    val selected by remember {
-        derivedStateOf { SECTION_STARTS.indexOfLast { state.firstVisibleItemIndex >= it } }
+    BoxWithConstraints(modifier.fillMaxWidth().background(BgMain)) {
+    val cellW = (maxWidth - RAIL_WIDTH) / 5
+    val rowH = cellW * 1.06f
+    val tplH = cellW * 0.82f
+    // 各分区起点（像素）；按像素取整后累加，和实际布局一致
+    val starts = with(LocalDensity.current) {
+        val h = rowH.roundToPx()
+        SECTION_STARTS.map { it * h }
     }
-    Row(modifier.fillMaxWidth().background(BgMain)) {
+    val selected by remember(starts) {
+        derivedStateOf { starts.indexOfLast { state.value >= it } }
+    }
+    Row(Modifier.fillMaxWidth().fillMaxHeight()) {
         Column(
             Modifier.width(RAIL_WIDTH).fillMaxHeight().padding(top = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -107,7 +117,7 @@ internal fun KeyboardArea(modifier: Modifier = Modifier, onKey: (CKey) -> Unit) 
                         .size(39.dp)
                         .clip(RoundedCornerShape(9.dp))
                         .background(if (on) Yellow else BgKey)
-                        .clickable { scope.launch { state.scrollToItem(SECTION_STARTS[i]) } },
+                        .clickable { scope.launch { state.scrollTo(starts[i]) } },
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -120,34 +130,31 @@ internal fun KeyboardArea(modifier: Modifier = Modifier, onKey: (CKey) -> Unit) 
                 }
             }
         }
-        BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().background(BgKey)) {
-            val cellW = maxWidth / 5
-            val rowH = cellW * 1.06f
-            val tplH = cellW * 0.82f
-            LazyColumn(state = state, modifier = Modifier.fillMaxWidth()) {
-                items(GRID_ROWS) { row ->
-                    Row(Modifier.fillMaxWidth().height(rowH)) {
-                        row.forEach { key ->
-                            Cell(Modifier.weight(1f).fillMaxHeight(), key?.let { { onKey(it) } }) {
-                                if (key != null) KeyFace(key.label)
-                            }
+        // 按键总数不多，一次性排好，滑动时不再临时创建
+        Column(Modifier.weight(1f).fillMaxHeight().background(BgKey).verticalScroll(state)) {
+            GRID_ROWS.forEach { row ->
+                Row(Modifier.fillMaxWidth().height(rowH)) {
+                    row.forEach { key ->
+                        Cell(Modifier.weight(1f).fillMaxHeight(), key?.let { { onKey(it) } }) {
+                            if (key != null) KeyFace(key.label)
                         }
                     }
                 }
-                items(TEMPLATES) { (name, list) ->
-                    Row(Modifier.fillMaxWidth().height(tplH * list.size.toFloat())) {
-                        Cell(Modifier.weight(2f).fillMaxHeight(), null) {
-                            Text(name, color = TextSoft, fontSize = 15.sp)
-                        }
-                        Column(Modifier.weight(3f)) {
-                            list.forEach { t ->
-                                Cell(Modifier.fillMaxWidth().height(tplH), { onKey(k(plain(t))) }) { Formula(t) }
-                            }
+            }
+            TEMPLATES.forEach { (name, list) ->
+                Row(Modifier.fillMaxWidth().height(tplH * list.size.toFloat())) {
+                    Cell(Modifier.weight(2f).fillMaxHeight(), null) {
+                        Text(name, color = TextSoft, fontSize = 15.sp)
+                    }
+                    Column(Modifier.weight(3f)) {
+                        list.forEach { t ->
+                            Cell(Modifier.fillMaxWidth().height(tplH), { onKey(k(plain(t))) }) { Formula(t) }
                         }
                     }
                 }
             }
         }
+    }
     }
 }
 
@@ -180,13 +187,15 @@ private fun Serif(text: String, color: Color, size: Int = 24) {
 @Composable
 private fun Slot(w: Dp, h: Dp, color: Color) {
     Box(
-        Modifier.size(w, h).drawBehind {
+        Modifier.size(w, h).drawWithCache {
             val r = CornerRadius(3.dp.toPx())
-            drawRoundRect(color.copy(alpha = 0.15f), cornerRadius = r)
-            drawRoundRect(
-                color.copy(alpha = 0.7f), cornerRadius = r,
-                style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx())))
-            )
+            val fill = color.copy(alpha = 0.15f)
+            val edge = color.copy(alpha = 0.7f)
+            val dash = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx())))
+            onDrawBehind {
+                drawRoundRect(fill, cornerRadius = r)
+                drawRoundRect(edge, cornerRadius = r, style = dash)
+            }
         }
     )
 }
