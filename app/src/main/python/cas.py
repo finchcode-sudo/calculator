@@ -1,0 +1,113 @@
+"""SymPy 计算：式子由 Editor.sympy() 生成"""
+from sympy import (
+    Abs, E, I, Integer, Integral, Limit, Matrix, Mod, Poly, Product, Rational, S, Sum,
+    Symbol, acos, asin, atan, binomial, cos, diff, factorial, factorial2, ff, gcd,
+    integrate, lcm, limit, log, oo, pi, product, root, simplify, sin, solve, sqrt,
+    summation, tan,
+)
+
+
+def _var(f):
+    free = getattr(f, "free_symbols", set())
+    for name in ("x", "t"):
+        if Symbol(name) in free:
+            return Symbol(name)
+    return sorted(free, key=str)[0] if free else Symbol("x")
+
+
+def D(f):
+    return diff(f, _var(f))
+
+
+def INT(f):
+    return integrate(f, _var(f))
+
+
+def DI(f, a, b):
+    return integrate(f, (_var(f), a, b))
+
+
+def SUM(f, v, a, b):
+    return summation(f, (v if v is not None else _var(f), a, b))
+
+
+def PRODUCT(f, v, a, b):
+    return product(f, (v if v is not None else _var(f), a, b))
+
+
+def LIM(f, v, a):
+    return limit(f, v if v is not None else _var(f), a)
+
+
+def _text(v):
+    s = str(v)
+    for a, b in (
+        ("**", "^"), ("exp(1)", "e"), ("zoo", "∞"), ("oo", "∞"), ("pi", "π"),
+        ("sqrt", "√"), ("log(", "ln("), ("*", "·"), ("-", "−"),
+    ):
+        s = s.replace(a, b)
+    s = s.replace("exp(", "e^(").replace("E^", "e^")
+    import re
+    s = re.sub(r"\bE\b", "e", s)
+    return re.sub(r"\bI\b", "i", s)
+
+
+def _approx(v):
+    if getattr(v, "free_symbols", True) or v.is_rational or not v.is_finite:
+        return ""
+    return "\n≈ " + _text(v.evalf(12))
+
+
+def run(expr):
+    try:
+        indefinite = expr.startswith("INT(")
+        v = eval(expr)
+        if v.has(Integral, Sum, Limit):
+            return "无法求出"
+        v = simplify(v)
+        s = _text(v)
+        if len(s) > 4000:
+            return "结果过大"
+        return s + (" + C" if indefinite else "") + _approx(v)
+    except Exception:
+        return ""
+
+
+def solve_equation(left, right):
+    try:
+        f = eval(left) - eval(right)
+        x, y = Symbol("x"), Symbol("y")
+        head = ""
+        if x in f.free_symbols and y in f.free_symbols:
+            f = f.subs(y, 0)
+            head = "令 y=0："
+        v = _var(f)
+        f = simplify(f)
+        top = f.as_numer_denom()[0].expand()
+        if top.could_extract_minus_sign():
+            top = -top
+        lines = [head + _text(top) + " = 0"]
+        if v not in top.free_symbols:
+            lines.append("任意值都是解" if top == 0 else "无解")
+            return "\n".join(lines)
+        if top.is_polynomial(v) and Poly(top, v).degree() == 2:
+            a, b, c = Poly(top, v).all_coeffs()
+            lines.append("Δ = " + _text(simplify(b * b - 4 * a * c)))
+        roots = solve(f, v)
+        if not roots:
+            lines.append("无解")
+        for i, r in enumerate(roots[:12]):
+            name = _text(v) + (str(i + 1).translate(str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")) if len(roots) > 1 else "")
+            exact = _text(r)
+            # 三次、四次方程的根式解太长时只给近似值
+            numeric = r.evalf(12, chop=True) if not r.free_symbols else None
+            # 根式太长，或实根却要用虚数表示时，只给近似值
+            if numeric is not None and (len(exact) > 60 or (r.has(I) and numeric.is_real)):
+                lines.append(name + " ≈ " + _text(numeric))
+            else:
+                lines.append(name + " = " + exact)
+                if numeric is not None and not all(p.is_rational for p in r.as_real_imag()):
+                    lines.append("    ≈ " + _text(numeric))
+        return "\n".join(lines)
+    except Exception:
+        return "暂时解不出"

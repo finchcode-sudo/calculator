@@ -130,9 +130,33 @@ fun CalculatorScreen() {
         }
     }
 
+    LaunchedEffect(Unit) { Cas.warmUp(context) }
     LaunchedEffect(version) {
         val expr = editor.expression()
-        result = withContext(Dispatchers.Default) { resultOf(expr) }
+        var r = withContext(Dispatchers.Default) { resultOf(expr) }
+        result = r
+        // 算不了的微积分、代数式交给 SymPy
+        if (r.isEmpty() && editor.sides() == null && SymPy.needed(editor.root)) {
+            val py = SymPy.expression(editor) ?: return@LaunchedEffect
+            delay(400)
+            result = BUSY
+            r = Cas.run(context, py)
+            result = r
+        }
+    }
+    fun solveEquation() {
+        val sides = SymPy.sides(editor)
+        if (sides == null) {
+            Toast.makeText(context, "请先填写系数", Toast.LENGTH_SHORT).show()
+            return
+        }
+        solution = listOf(BUSY)
+        val asked = version
+        scope.launch {
+            val answer = Cas.solve(context, sides.first, sides.second)
+            // 期间改过算式就丢弃
+            if (asked == version) solution = answer.split("\n")
+        }
     }
     fun withSides(block: (Pair<String, String>) -> Unit) {
         val sides = editor.sides() ?: return
@@ -224,7 +248,7 @@ fun CalculatorScreen() {
                     result = result,
                     showCopyTip = showCopyTip,
                     onCopy = {
-                        val text = if (result.isNotEmpty() && result != TOO_BIG) result.replace(", ", "")
+                        val text = if (result.isNotEmpty() && result != TOO_BIG && result != BUSY) result.replace(", ", "")
                         else editor.plainText()
                         if (text.isNotEmpty()) {
                             clipboard.setText(AnnotatedString(text))
@@ -235,7 +259,7 @@ fun CalculatorScreen() {
                     copied = copied,
                     solution = solution,
                     onGraph = { withSides { graph = it } },
-                    onSolve = { withSides { solution = Solver.solve(it.first, it.second) } }
+                    onSolve = { solveEquation() }
                 )
                 BottomBar(
                     onClear = { edit { clear() } },
@@ -746,6 +770,7 @@ private fun vibrateDevice(context: Context) {
 }
 
 private const val TOO_BIG = "结果过大"
+private const val BUSY = "计算中…"
 
 private fun resultOf(expr: String): String = try {
     Evaluator.evaluate(expr)?.let { Evaluator.format(it, ", ") } ?: ""

@@ -1,0 +1,129 @@
+package com.example.p192097
+
+/** 把编辑器内容翻译成 SymPy 表达式；有空框或不支持的符号时返回 null */
+internal object SymPy {
+
+    private class Unsupported : RuntimeException()
+
+    private class Piece(var text: String, val starts: Boolean, val ends: Boolean, val number: Boolean = false)
+
+    private val FUNCS = mapOf(
+        "sin" to "sin", "cos" to "cos", "tan" to "tan", "asin" to "asin", "acos" to "acos",
+        "atan" to "atan", "lcm" to "lcm", "gcd" to "gcd", "mod" to "Mod"
+    )
+
+    private val OPS = mapOf(
+        "+" to "+", "-" to "-", "−" to "-", "×" to "*", "·" to "*", "•" to "*", "÷" to "/",
+        ":" to "/", ">" to ">", "<" to "<", ">=" to ">=", "<=" to "<=", "," to ","
+    )
+
+    fun expression(editor: Editor): String? = attempt { items(editor.root.items) }
+
+    fun sides(editor: Editor): Pair<String, String>? {
+        val all = editor.root.items
+        val eq = all.indexOfFirst { it is Atom && it.show == "=" }
+        if (eq < 0) return null
+        return attempt { items(all.take(eq)) to items(all.drop(eq + 1)) }
+    }
+
+    /** 只有微积分结构或含字母时才需要 SymPy */
+    fun needed(s: Seq): Boolean = s.items.any { n ->
+        when (n) {
+            is Atom -> n.show == "i" || (n.show.length == 1 && n.show[0].isLetter() && n.show !in listOf("e", "π"))
+            is Struct -> n.kind in listOf(Kind.DERIV, Kind.INT, Kind.DEFINT, Kind.SUM, Kind.PROD, Kind.LIM) ||
+                n.slots.any { needed(it) }
+        }
+    }
+
+    private fun <T> attempt(block: () -> T): T? = try {
+        block()
+    } catch (e: Unsupported) {
+        null
+    }
+
+    private fun items(list: List<Node>): String {
+        val out = ArrayList<Piece>()
+        for (n in list) {
+            when (n) {
+                is Struct -> out.add(Piece(struct(n), starts = true, ends = true))
+                is Atom -> atom(n.show, n.code, out)
+            }
+        }
+        if (out.isEmpty()) throw Unsupported()
+        val text = StringBuilder()
+        var prev: Piece? = null
+        for (p in out) {
+            if (prev != null && prev.ends && p.starts) text.append('*')
+            text.append(if (p.number) number(p.text) else p.text)
+            prev = p
+        }
+        return text.toString()
+    }
+
+    private fun number(t: String): String {
+        if (t.toBigDecimalOrNull() == null) throw Unsupported()
+        return if ('.' in t) "Rational('$t')" else "Integer(${t.trimStart('0').ifEmpty { "0" }})"
+    }
+
+    private fun atom(show: String, code: String, out: MutableList<Piece>) {
+        val last = out.lastOrNull()
+        when {
+            show.length == 1 && (show[0] in '0'..'9' || show == ".") ->
+                if (last != null && last.number) last.text += show
+                else out.add(Piece(show, starts = true, ends = true, number = true))
+            code in FUNCS -> out.add(Piece(FUNCS.getValue(code), starts = true, ends = false))
+            show in OPS -> out.add(Piece(OPS.getValue(show), starts = false, ends = false))
+            show in listOf("(", "[", "{") -> out.add(Piece("(", starts = true, ends = false))
+            show in listOf(")", "]", "}") -> out.add(Piece(")", starts = false, ends = true))
+            show == "%" -> out.add(Piece("/Integer(100)", starts = false, ends = true))
+            show == "°" -> out.add(Piece("*pi/180", starts = false, ends = true))
+            show == "π" -> out.add(Piece("pi", starts = true, ends = true))
+            show == "e" -> out.add(Piece("E", starts = true, ends = true))
+            show == "i" -> out.add(Piece("I", starts = true, ends = true))
+            show == "∞" -> out.add(Piece("oo", starts = true, ends = true))
+            show.length == 1 && show[0].isLetter() -> out.add(Piece("Symbol('$show')", starts = true, ends = true))
+            else -> throw Unsupported()
+        }
+    }
+
+    private fun struct(s: Struct): String {
+        fun v(k: Int) = "(" + items(s.slots[k].items) + ")"
+        fun empty(k: Int) = s.slots[k].items.isEmpty()
+
+        /** 下限框写成 n=1 时拆出变量 */
+        fun lower(k: Int): Pair<String, String> {
+            val list = s.slots[k].items
+            val eq = list.indexOfFirst { it is Atom && it.show == "=" }
+            return if (eq < 0) "None" to v(k) else items(list.take(eq)) to "(" + items(list.drop(eq + 1)) + ")"
+        }
+
+        return when (s.kind) {
+            Kind.LOG -> "log(${v(1)},${if (empty(0)) "10" else v(0)})"
+            Kind.POW -> "(${v(0)}**${v(1)})"
+            Kind.ROOT -> if (empty(0)) "sqrt${v(1)}" else "root(${v(1)},${v(0)})"
+            Kind.FRAC -> "(${v(0)}/${v(1)})"
+            Kind.ABS -> "Abs${v(0)}"
+            Kind.LN -> "log${v(0)}"
+            Kind.LG -> "log(${v(0)},10)"
+            Kind.LOG2 -> "log(${v(0)},2)"
+            Kind.FACT -> "factorial${v(0)}"
+            Kind.FACT2 -> "factorial2${v(0)}"
+            Kind.DERIV -> "D${v(0)}"
+            Kind.INT -> "INT${v(0)}"
+            Kind.DEFINT -> "DI(${v(2)},${v(0)},${v(1)})"
+            Kind.SUM, Kind.PROD -> {
+                val (name, start) = lower(0)
+                "${if (s.kind == Kind.SUM) "SUM" else "PRODUCT"}(${v(2)},$name,$start,${v(1)})"
+            }
+            Kind.LIM -> "LIM(${v(2)},${if (empty(0)) "None" else v(0)},${v(1)})"
+            Kind.MATRIX -> "Matrix([${v(0)},${v(1)}])"
+            Kind.PERM -> "ff(${v(0)},${v(1)})"
+            Kind.COMB -> "binomial(${v(0)},${v(1)})"
+            Kind.PARAM -> {
+                val inner = v(0)
+                val first = (s.slots[0].items.first() as? Atom)?.show
+                if (s.hint.length == 1 || first in listOf("+", "-", "−")) inner else "${if (s.hint[0] == '+') "+" else "-"}$inner"
+            }
+        }
+    }
+}
