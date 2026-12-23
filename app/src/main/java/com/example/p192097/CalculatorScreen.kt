@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -417,7 +418,8 @@ private fun DisplayArea(
                 onClick = onCopy,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 4.dp, end = 4.dp)
+                    .offset(y = (-10).dp)
+                    .padding(end = 4.dp)
             ) {
                 TopIcon("copy", Yellow)
             }
@@ -426,7 +428,7 @@ private fun DisplayArea(
             Column(
                 Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 48.dp, end = 10.dp)
+                    .padding(top = 34.dp, end = 10.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(Color.White)
                     .padding(horizontal = 12.dp, vertical = 8.dp)
