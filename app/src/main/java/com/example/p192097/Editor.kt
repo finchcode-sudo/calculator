@@ -294,6 +294,8 @@ internal class Editor {
             Kind.LOG2 -> one { "log(($it),2)" }
             Kind.FACT -> one { "(($it)!)" }
             Kind.FACT2 -> one { "(($it)!!)" }
+            Kind.PERM -> if (v.any { it.isEmpty() }) "?" else "perm((${v[0]}),(${v[1]}))"
+            Kind.COMB -> if (v.any { it.isEmpty() }) "?" else "comb((${v[0]}),(${v[1]}))"
             Kind.PARAM -> one {
                 if (s.hint.length == 1) "($it)"
                 else if (it[0] in "+-−") it

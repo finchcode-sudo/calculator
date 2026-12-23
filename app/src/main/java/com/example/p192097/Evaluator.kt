@@ -85,7 +85,7 @@ object Evaluator {
 
     private val CONSTS = mapOf('π' to PI, 'e' to E, '∞' to Double.POSITIVE_INFINITY)
     private val FUNC1 = setOf("sin", "cos", "tan", "asin", "acos", "atan", "ln", "lg", "log2", "sqrt", "abs", "floor", "ceil", "exp")
-    private val FUNC2 = setOf("log", "mod", "gcd", "lcm", "min", "max")
+    private val FUNC2 = setOf("log", "mod", "gcd", "lcm", "min", "max", "perm", "comb")
 
     private const val E = 2.718281828459045
 
@@ -410,6 +410,7 @@ object Evaluator {
             val g = p.gcd(q)
             return if (f == "gcd") int(g) else if (g.signum() == 0) int(ZERO) else rat(p / g * q, ONE)
         }
+        if (f == "perm" || f == "comb") return choose(v, a[1], f == "comb")
         if (f == "min" || f == "max") {
             val less = toDouble(v) <= toDouble(a[1])
             return if (less == (f == "min")) v else a[1]
@@ -436,6 +437,27 @@ object Evaluator {
             }
             else -> null
         }
+    }
+
+    /** 排列 A(n,k) 与组合 C(n,k)，n 是下标、k 是上标 */
+    private fun choose(a: Value, b: Value, comb: Boolean): Value? {
+        fun whole(v: Value): BigInteger? {
+            if (v is Value.Exact) return if (v.d == ONE) v.n else null
+            val x = toDouble(v)
+            return if (x == floor(x) && abs(x) <= 1e15) BigInteger.valueOf(x.toLong()) else null
+        }
+        val n = whole(a) ?: return null
+        var k = whole(b) ?: return null
+        if (k.signum() < 0 || n < k) return null
+        if (comb) k = k.min(n - k)
+        if (k > BigInteger.valueOf(8000)) throw TooBig()
+        var r = ONE
+        for (i in 0 until k.toInt()) {
+            r *= n - BigInteger.valueOf(i.toLong())
+            if (comb) r /= BigInteger.valueOf(i + 1L)
+            if (r.bitLength() > MAX_BITS) throw TooBig()
+        }
+        return int(r)
     }
 
     /** 整数平方根（BigInteger.sqrt 在旧版安卓上没有） */
