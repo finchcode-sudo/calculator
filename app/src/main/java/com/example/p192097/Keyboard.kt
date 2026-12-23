@@ -55,7 +55,10 @@ internal val STRUCT_KEYS = mapOf(
     "#abs" to Kind.ABS, "#ln" to Kind.LN, "#log10" to Kind.LG, "#log2" to Kind.LOG2,
     "#fact" to Kind.FACT, "#fact2" to Kind.FACT2, "#deriv" to Kind.DERIV, "#int" to Kind.INT,
     "#defint" to Kind.DEFINT, "#sum" to Kind.SUM, "#prod" to Kind.PROD, "#lim" to Kind.LIM,
-    "#matrix" to Kind.MATRIX, "#perm" to Kind.PERM, "#comb" to Kind.COMB
+    "#matrix" to Kind.MATRIX,
+    "sin" to Kind.SIN, "cos" to Kind.COS, "tan" to Kind.TAN,
+    "arcsin" to Kind.ASIN, "arccos" to Kind.ACOS, "arctan" to Kind.ATAN,
+    "公倍" to Kind.LCM, "公约" to Kind.GCD, "mod" to Kind.MOD, "#perm" to Kind.PERM, "#comb" to Kind.COMB
 )
 
 // 以 # 开头的 label 是带虚线方框的图形按键

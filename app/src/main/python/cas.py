@@ -111,3 +111,33 @@ def solve_equation(left, right):
         return "\n".join(lines)
     except Exception:
         return "暂时解不出"
+
+
+def solve_system(*sides):
+    """sides 依次是每个方程的左、右两边"""
+    try:
+        eqs = [simplify(eval(sides[i]) - eval(sides[i + 1])) for i in range(0, len(sides), 2)]
+        if any(e != 0 and not e.free_symbols for e in eqs):
+            return "无解"
+        names = sorted(set().union(*[e.free_symbols for e in eqs]), key=lambda s: ("xyz".find(str(s)) % 100, str(s)))
+        if not names:
+            return "任意值都是解"
+        sols = solve(eqs, names, dict=True)
+        if not sols:
+            return "无解"
+        lines = []
+        for i, sol in enumerate(sols[:8]):
+            if len(sols) > 1:
+                lines.append("第 " + str(i + 1) + " 组")
+            for v in names:
+                if v not in sol:
+                    continue
+                r = sol[v]
+                numeric = r.evalf(12, chop=True) if not r.free_symbols else None
+                if numeric is not None and (len(_text(r)) > 60 or (r.has(I) and numeric.is_real)):
+                    lines.append(_text(v) + " ≈ " + _text(numeric))
+                else:
+                    lines.append(_text(v) + " = " + _text(r) + ("" if numeric is None or r.is_rational else "  ≈ " + _text(numeric)))
+        return "\n".join(lines)
+    except Exception:
+        return "暂时解不出"

@@ -146,15 +146,16 @@ fun CalculatorScreen() {
         }
     }
     fun solveEquation() {
-        val sides = SymPy.sides(editor)
-        if (sides == null) {
+        val system = editor.isSystem()
+        val all = if (system) SymPy.system(editor) else SymPy.sides(editor)?.toList()
+        if (all == null) {
             Toast.makeText(context, "请先填写系数", Toast.LENGTH_SHORT).show()
             return
         }
         solution = listOf(BUSY)
         val asked = version
         scope.launch {
-            val answer = Cas.solve(context, sides.first, sides.second)
+            val answer = if (system) Cas.solveSystem(context, all) else Cas.solve(context, all[0], all[1])
             // 期间改过算式就丢弃
             if (asked == version) solution = answer.split("\n")
         }
@@ -377,12 +378,12 @@ private fun DisplayArea(
                         lines.forEach { (from, to) -> MathLine(editor, from, to, version, onTap) }
                     }
                 }
-                if (editor.sides() != null) {
+                if (editor.sides() != null || editor.isSystem()) {
                     Row(
                         Modifier.padding(top = 14.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Pill("绘制图像", Color(0xFF26D07C), onGraph)
+                        if (!editor.isSystem()) Pill("绘制图像", Color(0xFF26D07C), onGraph)
                         Pill("求解方程", Color(0xFFFF6BF0), onSolve)
                     }
                     solution.forEach {

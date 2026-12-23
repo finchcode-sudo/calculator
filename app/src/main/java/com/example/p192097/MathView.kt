@@ -161,6 +161,16 @@ private fun StructView(ed: Editor, s: Struct, fs: Int, version: Int, onTap: (Seq
                 }
             }
         }
+        Kind.SIN, Kind.COS, Kind.TAN, Kind.ASIN, Kind.ACOS, Kind.ATAN,
+        Kind.LCM, Kind.GCD, Kind.MOD -> Row(verticalAlignment = mid) {
+            Sym(shownName(s.kind), fs, italic = true)
+            Sym("(", fs)
+            for (i in s.slots.indices) {
+                if (i > 0) Sym(",", fs)
+                slot(i, fs)
+            }
+            Sym(")", fs)
+        }
         Kind.LOG -> Row(verticalAlignment = mid) {
             Sym("log", fs, italic = true)
             Box(Modifier.offset(y = (fs * 0.4f).dp)) { slot(0, small) }

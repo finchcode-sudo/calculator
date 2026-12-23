@@ -1,9 +1,13 @@
 package com.example.p192097
 
 /** 公式编辑器的数据模型：一行内容是 Seq，里面是普通符号或带占位框的结构 */
-internal enum class Kind(val slots: Int, val first: Int = 0) {
+/** fn 非空的是函数结构，显示成 fn(□) 或 fn(□,□) */
+internal enum class Kind(val slots: Int, val first: Int = 0, val fn: String = "") {
     LOG(2), POW(2), ROOT(2, 1), FRAC(2), ABS(1), LN(1), LG(1), LOG2(1), FACT(1), FACT2(1),
-    DERIV(1), INT(1), DEFINT(3), SUM(3), PROD(3), LIM(3), MATRIX(2), PERM(2), COMB(2), PARAM(1)
+    DERIV(1), INT(1), DEFINT(3), SUM(3), PROD(3), LIM(3), MATRIX(2), PERM(2), COMB(2), PARAM(1),
+    SIN(1, fn = "sin"), COS(1, fn = "cos"), TAN(1, fn = "tan"),
+    ASIN(1, fn = "asin"), ACOS(1, fn = "acos"), ATAN(1, fn = "atan"),
+    LCM(2, fn = "lcm"), GCD(2, fn = "gcd"), MOD(2, fn = "mod")
 }
 
 internal sealed class Node
@@ -122,13 +126,38 @@ internal class Editor {
             insertAtom("=")
             return
         }
-        if (!SymPy.needed(root) || hasCalculus(root)) return
-        if (root.items.any { it is Atom && it.show == "=" }) return
-        while (seq.owner != null) {
-            val s = seq.owner!!
-            moveTo(s.parent, s.parent.items.indexOf(s) + 1)
+        // 按当前这一行判断，方程组每行都能输入等号
+        var top = seq
+        var at = index
+        while (top.owner != null) {
+            val s = top.owner!!
+            top = s.parent
+            at = top.items.indexOf(s) + 1
         }
+        var from = at
+        while (from > 0 && !isBreak(top.items[from - 1])) from--
+        var to = at
+        while (to < top.items.size && !isBreak(top.items[to])) to++
+        val line = Seq().also { it.items.addAll(top.items.subList(from, to)) }
+        if (!SymPy.needed(line) || hasCalculus(line)) return
+        if (line.items.any { it is Atom && it.show == "=" }) return
+        moveTo(top, at)
         insertAtom("=")
+    }
+
+    private fun isBreak(n: Node) = n is Atom && n.show == "\n"
+
+    /** 按换行分开的各行（忽略空行） */
+    fun lines(): List<List<Node>> {
+        val out = mutableListOf(mutableListOf<Node>())
+        root.items.forEach { if (isBreak(it)) out.add(mutableListOf()) else out.last().add(it) }
+        return out.filter { it.isNotEmpty() }
+    }
+
+    /** 至少两行且每行一个等号 */
+    fun isSystem(): Boolean {
+        val l = lines()
+        return l.size > 1 && l.all { line -> line.count { it is Atom && it.show == "=" } == 1 }
     }
 
     private fun hasCalculus(s: Seq): Boolean = s.items.any { n ->
@@ -251,6 +280,9 @@ internal class Editor {
     private fun code(s: Struct): String {
         val v = s.slots.map { code(it) }
         fun one(f: (String) -> String) = if (v[0].isEmpty()) "?" else f(v[0])
+        if (s.kind.fn.isNotEmpty()) {
+            return if (v.any { it.isEmpty() }) "?" else s.kind.fn + v.joinToString(",", "(", ")") { "($it)" }
+        }
         return when (s.kind) {
             Kind.LOG -> if (v[1].isEmpty()) "?" else if (v[0].isEmpty()) "lg((${v[1]}))" else "log((${v[1]}),(${v[0]}))"
             Kind.POW -> if (v.any { it.isEmpty() }) "?" else "((${v[0]})^(${v[1]}))"
@@ -302,6 +334,8 @@ internal class Editor {
                     Kind.MATRIX -> "[${v[0]};${v[1]}]"
                     Kind.PERM -> "A(${v[0]},${v[1]})"
                     Kind.COMB -> "C(${v[0]},${v[1]})"
+                    Kind.SIN, Kind.COS, Kind.TAN, Kind.ASIN, Kind.ACOS, Kind.ATAN,
+                    Kind.LCM, Kind.GCD, Kind.MOD -> "${shownName(n.kind)}(${v.joinToString(",")})"
                     Kind.PARAM ->
                         if (v[0].isEmpty()) n.hint
                         else if (n.hint.length == 1 || v[0][0] in "+-−") v[0]
@@ -311,3 +345,6 @@ internal class Editor {
         }
     }
 }
+
+/** asin 显示成 arcsin */
+internal fun shownName(k: Kind): String = if (k.fn.length == 4 && k.fn.startsWith("a")) "arc" + k.fn.drop(1) else k.fn

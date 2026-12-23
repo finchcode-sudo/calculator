@@ -26,6 +26,14 @@ internal object SymPy {
         return attempt { items(all.take(eq)) to items(all.drop(eq + 1)) }
     }
 
+    /** 方程组：每行的左右两边依次排列；有填不全的行返回 null */
+    fun system(editor: Editor): List<String>? = attempt {
+        editor.lines().flatMap { line ->
+            val eq = line.indexOfFirst { it is Atom && it.show == "=" }
+            listOf(items(line.take(eq)), items(line.drop(eq + 1)))
+        }
+    }
+
     /** 只有微积分结构或含字母时才需要 SymPy */
     fun needed(s: Seq): Boolean = s.items.any { n ->
         when (n) {
@@ -98,6 +106,9 @@ internal object SymPy {
         }
 
         return when (s.kind) {
+            Kind.SIN, Kind.COS, Kind.TAN, Kind.ASIN, Kind.ACOS, Kind.ATAN,
+            Kind.LCM, Kind.GCD, Kind.MOD ->
+                FUNCS.getValue(s.kind.fn) + s.slots.indices.joinToString(",", "(", ")") { v(it) }
             Kind.LOG -> "log(${v(1)},${if (empty(0)) "10" else v(0)})"
             Kind.POW -> "(${v(0)}**${v(1)})"
             Kind.ROOT -> if (empty(0)) "sqrt${v(1)}" else "root(${v(1)},${v(0)})"
