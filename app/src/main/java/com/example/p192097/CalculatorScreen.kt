@@ -218,7 +218,6 @@ fun CalculatorScreen() {
                 }
             }
             k.action == "template" -> edit {
-                clear()
                 applyTemplate(k.label)
             }
             kind != null -> edit { insertStruct(kind) }

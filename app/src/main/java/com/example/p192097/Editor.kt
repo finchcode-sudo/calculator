@@ -298,11 +298,22 @@ internal class Editor {
         }
     }
 
-    /** 插入模板并把光标放进第一个系数框 */
+    /** 插入模板并把光标放进第一个系数框；当前行已有内容时另起一行，不覆盖 */
     fun applyTemplate(t: String) {
+        // 回到最外层
+        while (seq.owner != null) leave(seq.owner!!)
+        var from = index
+        while (from > 0 && !isBreak(root.items[from - 1])) from--
+        var to = index
+        while (to < root.items.size && !isBreak(root.items[to])) to++
+        moveTo(root, to)
+        if (to > from) insertAtom("\n")
+        val start = index
         insertTemplate(t)
         val all = mutableListOf<Pair<Seq, Int>>()
-        positions(root, all)
+        root.items.subList(start, index).forEach { n ->
+            (n as? Struct)?.slots?.forEach { positions(it, all) }
+        }
         val first = all.firstOrNull { it.first.owner?.kind == Kind.PARAM && it.first.items.isEmpty() }
         if (first != null) moveTo(first.first, 0)
     }
