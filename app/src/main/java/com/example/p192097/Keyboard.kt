@@ -94,6 +94,23 @@ private val TEMPLATES = listOf(
     "抛物线" to listOf("y²=2px")
 )
 
+/** 点模板时实际插入的内容，{} 是可填的系数框 */
+private val SLOTTED = mapOf(
+    "y=kx+b" to "y={k}x{+b}",
+    "y=[k/x]" to "y=[{k}/x]",
+    "y=ax²+bx+c" to "y={a}x²{+b}x{+c}",
+    "y=a(x−h)²+k" to "y={a}(x{−h})²{+k}",
+    "y=aˣ" to "y={a}ˣ",
+    "y=logₐx" to "y=logₐx",
+    "(x−a)²+(y−b)²=r²" to "(x{−a})²+(y{−b})²={r}²",
+    "x²+y²+ax+by+c=0" to "x²+y²{+a}x{+b}y{+c}=0",
+    "[x²/a²]+[y²/b²]=1" to "[x²/{a}²]+[y²/{b}²]=1",
+    "[(x−k)²/a²]+[(y−h)²/b²]=1" to "[(x{−k})²/{a}²]+[(y{−h})²/{b}²]=1",
+    "[x²/a²]−[y²/b²]=1" to "[x²/{a}²]−[y²/{b}²]=1",
+    "[(x−k)²/a²]−[(y−h)²/b²]=1" to "[(x{−k})²/{a}²]−[(y{−h})²/{b}²]=1",
+    "y²=2px" to "y²=2{p}x"
+)
+
 private val SECTION_LABELS = listOf("+−\n×÷", "f", "a-z", "f(x)")
 private val SECTION_STARTS = listOf(0, 9, 14, 16)
 
@@ -157,7 +174,7 @@ internal fun KeyboardArea(modifier: Modifier = Modifier, onKey: (CKey) -> Unit) 
                     }
                     Column(Modifier.weight(3f)) {
                         list.forEach { t ->
-                            Cell(Modifier.fillMaxWidth().height(tplH), { onKey(CKey(t, action = "template")) }) { Formula(t) }
+                            Cell(Modifier.fillMaxWidth().height(tplH), { onKey(CKey(SLOTTED.getValue(t), action = "template")) }) { Formula(t) }
                         }
                     }
                 }

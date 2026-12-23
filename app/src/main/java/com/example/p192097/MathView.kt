@@ -137,6 +137,30 @@ private fun StructView(ed: Editor, s: Struct, fs: Int, version: Int, onTap: (Seq
     }
 
     when (s.kind) {
+        Kind.PARAM -> {
+            val inner = s.slots[0]
+            val focused = ed.seq === inner
+            val first = (inner.items.firstOrNull() as? Atom)?.show
+            Row(verticalAlignment = mid) {
+                // 带符号的项：没打正负号时补上
+                if (s.hint.length > 1 && first != null && first !in listOf("+", "-", "−")) Sym(s.hint.take(1), fs)
+                Box(
+                    Modifier
+                        .padding(horizontal = 2.dp)
+                        .drawBehind {
+                            if (focused) drawRect(Yellow.copy(alpha = 0.5f))
+                            drawRect(
+                                Yellow,
+                                style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 2.dp.toPx())))
+                            )
+                        }
+                        .pointerInput(inner, version) { detectTapGestures { onTap(inner, inner.items.size) } }
+                        .padding(horizontal = 3.dp)
+                ) {
+                    if (inner.items.isEmpty()) Sym(s.hint, fs, italic = true) else slot(0, fs)
+                }
+            }
+        }
         Kind.LOG -> Row(verticalAlignment = mid) {
             Sym("log", fs, italic = true)
             Box(Modifier.offset(y = (fs * 0.4f).dp)) { slot(0, small) }

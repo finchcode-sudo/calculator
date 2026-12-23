@@ -3,7 +3,7 @@ package com.example.p192097
 /** 公式编辑器的数据模型：一行内容是 Seq，里面是普通符号或带占位框的结构 */
 internal enum class Kind(val slots: Int, val first: Int = 0) {
     LOG(2), POW(2), ROOT(2, 1), FRAC(2), ABS(1), LN(1), LG(1), LOG2(1), FACT(1), FACT2(1),
-    DERIV(1), INT(1), DEFINT(3), SUM(3), PROD(3), LIM(3), MATRIX(2), PERM(2), COMB(2)
+    DERIV(1), INT(1), DEFINT(3), SUM(3), PROD(3), LIM(3), MATRIX(2), PERM(2), COMB(2), PARAM(1)
 }
 
 internal sealed class Node
@@ -11,7 +11,8 @@ internal sealed class Node
 /** show：屏幕上显示的字符；code：交给求值器的内容 */
 internal class Atom(val show: String, val code: String = show) : Node()
 
-internal class Struct(val kind: Kind) : Node() {
+/** hint：模板系数框里的提示字母，以 + 或 − 开头表示带符号项 */
+internal class Struct(val kind: Kind, val hint: String = "") : Node() {
     lateinit var parent: Seq
     val slots: List<Seq> = List(kind.slots) { Seq(this) }
     fun isEmpty() = slots.all { it.items.isEmpty() }
@@ -60,6 +61,23 @@ internal class Editor {
         } else {
             insertAtom(if (text == ".") "." else text, text)
         }
+    }
+
+    private fun insertParam(hint: String) {
+        val s = Struct(Kind.PARAM, hint)
+        add(s)
+        moveTo(s.slots[0], 0)
+    }
+
+    /** 等号两边的式子；不是关于 x、y 的方程则为 null */
+    fun sides(): Pair<String, String>? {
+        val eq = root.items.indices.filter { (root.items[it] as? Atom)?.show == "=" }
+        if (eq.size != 1 || root.items.any { it is Atom && it.show == "\n" }) return null
+        val l = code(Seq().also { it.items.addAll(root.items.take(eq[0])) })
+        val r = code(Seq().also { it.items.addAll(root.items.drop(eq[0] + 1)) })
+        val plain = plainText()
+        if (l.isEmpty() || r.isEmpty() || ('x' !in plain && 'y' !in plain)) return null
+        return l to r
     }
 
     fun insertStruct(kind: Kind) {
@@ -134,7 +152,7 @@ internal class Editor {
             return
         }
         val o = seq.owner ?: return
-        if (o.isEmpty()) {
+        if (o.isEmpty() && o.kind != Kind.PARAM) {
             val at = o.parent.items.indexOf(o)
             o.parent.items.removeAt(at)
             moveTo(o.parent, at)
@@ -149,6 +167,12 @@ internal class Editor {
         while (i < t.length) {
             val c = t[i]
             when {
+                c == '{' -> {
+                    val end = t.indexOf('}', i)
+                    insertParam(t.substring(i + 1, end))
+                    leave(seq.owner!!)
+                    i = end
+                }
                 c == '[' -> {
                     val slash = t.indexOf('/', i)
                     val end = t.indexOf(']', i)
@@ -169,16 +193,27 @@ internal class Editor {
                 t.startsWith("logₐ", i) -> {
                     insertStruct(Kind.LOG)
                     val l = seq.owner!!
-                    insertKey("a")
+                    insertParam("a")
+                    leave(seq.owner!!)
                     moveTo(l.slots[1], 0)
-                    insertKey(t[i + 4].toString())
+                    insertKey("x")
                     leave(l)
-                    i += 4
+                    i += 3
+                    if (i + 1 < t.length && t[i + 1] == 'x') i++
                 }
                 else -> insertKey(c.toString())
             }
             i++
         }
+    }
+
+    /** 插入模板并把光标放进第一个系数框 */
+    fun applyTemplate(t: String) {
+        insertTemplate(t)
+        val all = mutableListOf<Pair<Seq, Int>>()
+        positions(root, all)
+        val first = all.firstOrNull { it.first.owner?.kind == Kind.PARAM && it.first.items.isEmpty() }
+        if (first != null) moveTo(first.first, 0)
     }
 
     private fun leave(s: Struct) = moveTo(s.parent, s.parent.items.indexOf(s) + 1)
@@ -206,6 +241,11 @@ internal class Editor {
             Kind.LOG2 -> one { "log(($it),2)" }
             Kind.FACT -> one { "(($it)!)" }
             Kind.FACT2 -> one { "(($it)!!)" }
+            Kind.PARAM -> one {
+                if (s.hint.length == 1) "($it)"
+                else if (it[0] in "+-−") it
+                else "${s.hint[0]}($it)"
+            }
             else -> "?"
         }
     }
@@ -213,8 +253,11 @@ internal class Editor {
     /** 复制用的可读文本 */
     fun plainText(): String = plain(root)
 
-    private fun plain(s: Seq): String = s.items.joinToString("") { n ->
-        when (n) {
+    private fun plain(s: Seq): String = s.items.withIndex().joinToString("") { (i, n) ->
+        // 数字后面紧跟系数时加点号，避免 2 和 2 连成 22
+        val dot = n is Struct && n.kind == Kind.PARAM && n.hint.length == 1 &&
+            (s.items.getOrNull(i - 1) as? Atom)?.show?.all { it.isDigit() } == true
+        (if (dot) "·" else "") + when (n) {
             is Atom -> n.show
             is Struct -> {
                 val v = n.slots.map { plain(it) }
@@ -238,6 +281,10 @@ internal class Editor {
                     Kind.MATRIX -> "[${v[0]};${v[1]}]"
                     Kind.PERM -> "A(${v[0]},${v[1]})"
                     Kind.COMB -> "C(${v[0]},${v[1]})"
+                    Kind.PARAM ->
+                        if (v[0].isEmpty()) n.hint
+                        else if (n.hint.length == 1 || v[0][0] in "+-−") v[0]
+                        else n.hint[0] + v[0]
                 }
             }
         }

@@ -114,6 +114,8 @@ fun CalculatorScreen() {
     var showCopyTip by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf("") }
     var copied by remember { mutableStateOf("") }
+    var solution by remember { mutableStateOf(emptyList<String>()) }
+    var graph by remember { mutableStateOf<Pair<String, String>?>(null) }
 
    // 侧滑/返回 双击退出：2 秒内连续滑两次才退出应用
     val activity = context as? Activity   // ✅ 改成这个
@@ -132,6 +134,14 @@ fun CalculatorScreen() {
         val expr = editor.expression()
         result = withContext(Dispatchers.Default) { resultOf(expr) }
     }
+    fun withSides(block: (Pair<String, String>) -> Unit) {
+        val sides = editor.sides() ?: return
+        if ('?' in sides.first || '?' in sides.second) {
+            Toast.makeText(context, "请先填写系数", Toast.LENGTH_SHORT).show()
+        } else {
+            block(sides)
+        }
+    }
     LaunchedEffect(showCopyTip) {
         if (showCopyTip) { delay(1800); showCopyTip = false }
     }
@@ -143,6 +153,7 @@ fun CalculatorScreen() {
     fun edit(block: Editor.() -> Unit) {
         vibrate()
         editor.block()
+        solution = emptyList()
         version++
     }
 
@@ -157,7 +168,10 @@ fun CalculatorScreen() {
                     r.replace(", ", "").forEach { insertAtom(it.toString()) }
                 }
             }
-            k.action == "template" -> edit { insertTemplate(k.label) }
+            k.action == "template" -> edit {
+                clear()
+                applyTemplate(k.label)
+            }
             kind != null -> edit { insertStruct(kind) }
             k.insert != null -> edit { insertKey(k.insert) }
         }
@@ -218,7 +232,10 @@ fun CalculatorScreen() {
                             showCopyTip = true
                         }
                     },
-                    copied = copied
+                    copied = copied,
+                    solution = solution,
+                    onGraph = { withSides { graph = it } },
+                    onSolve = { withSides { solution = Solver.solve(it.first, it.second) } }
                 )
                 BottomBar(
                     onClear = { edit { clear() } },
@@ -233,6 +250,7 @@ fun CalculatorScreen() {
                 )
             }
             }
+            graph?.let { (l, r) -> GraphView(l, r) { graph = null } }
             // 抽屉打开时：点击空白区域（抽屉外）关闭抽屉
             if (drawerState.isOpen) {
                 Box(
@@ -300,7 +318,10 @@ private fun DisplayArea(
     result: String,
     showCopyTip: Boolean,
     onCopy: () -> Unit,
-    copied: String
+    copied: String,
+    solution: List<String>,
+    onGraph: () -> Unit,
+    onSolve: () -> Unit
 ) {
     Box(
         modifier
@@ -327,6 +348,18 @@ private fun DisplayArea(
                     }
                     Column(Modifier.weight(1f).onSizeChanged { linesHeight = it.height }) {
                         lines.forEach { (from, to) -> MathLine(editor, from, to, version, onTap) }
+                    }
+                }
+                if (editor.sides() != null) {
+                    Row(
+                        Modifier.padding(top = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Pill("绘制图像", Color(0xFF26D07C), onGraph)
+                        Pill("求解方程", Color(0xFFFF6BF0), onSolve)
+                    }
+                    solution.forEach {
+                        Text(it, color = TextSoft, fontSize = 20.sp, fontFamily = FontFamily.Serif, modifier = Modifier.padding(top = 8.dp))
                     }
                 }
                 if (result.isNotEmpty()) {
@@ -375,6 +408,20 @@ private fun DisplayArea(
             }
         }
     }
+}
+
+@Composable
+private fun Pill(text: String, color: Color, onClick: () -> Unit) {
+    Text(
+        text,
+        color = color,
+        fontSize = 17.sp,
+        modifier = Modifier
+            .border(1.dp, color, RoundedCornerShape(50))
+            .clip(RoundedCornerShape(50))
+            .clickable { onClick() }
+            .padding(horizontal = 8.dp, vertical = 3.dp)
+    )
 }
 
 // ================= 底部操作栏 =================

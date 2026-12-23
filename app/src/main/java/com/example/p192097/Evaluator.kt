@@ -63,9 +63,23 @@ object Evaluator {
         }
     }
 
+    /** 含变量 x、y 的式子编译成函数，算不出的点返回 NaN */
+    fun compile(expr: String): ((Double, Double) -> Double)? {
+        val tokens = tokenize(prepare(expr), "xy") ?: return null
+        if (tokens.any { it.type == T.UNSUP }) return null
+        val rpn = toRpn(tokens) ?: return null
+        return { x, y ->
+            try {
+                evalRpn(rpn, x, y)?.let { toDouble(it) } ?: Double.NaN
+            } catch (e: Exception) {
+                Double.NaN
+            }
+        }
+    }
+
     // ---------- 内部结构 ----------
 
-    private enum class T { NUM, ANGLE, OP, LP, RP, COMMA, FUNC, POST, UNSUP }
+    private enum class T { VAR, NUM, ANGLE, OP, LP, RP, COMMA, FUNC, POST, UNSUP }
 
     private class Token(val type: T, val s: String, val num: Double = 0.0, val exact: Value? = null, var unary: Boolean = false)
 
@@ -86,7 +100,7 @@ object Evaluator {
 
     // ---------- 分词 ----------
 
-    private fun tokenize(s: String): List<Token>? {
+    private fun tokenize(s: String, vars: String = ""): List<Token>? {
         val out = ArrayList<Token>()
         var i = 0
         val n = s.length
@@ -145,6 +159,7 @@ object Evaluator {
                     while (j < n && (s[j].isLetter() || s[j] == 'ρ' || s[j] == 'θ')) j++
                     val w = s.substring(i, j)
                     when {
+                        w.all { it in vars } -> w.forEach { out.add(Token(T.VAR, it.toString())) }
                         w in FUNC1 -> out.add(Token(T.FUNC, w))
                         w in FUNC2 -> out.add(Token(T.FUNC, w))
                         w.length == 1 && CONSTS.containsKey(w[0]) -> out.add(Token(T.NUM, "c", CONSTS[w[0]]!!))
@@ -166,8 +181,8 @@ object Evaluator {
         for (cur in t) {
             val prev = out.lastOrNull()
             if (prev != null) {
-                val curStarts = cur.type == T.NUM || cur.type == T.ANGLE || cur.type == T.LP || cur.type == T.FUNC
-                val prevEnds = prev.type == T.NUM || prev.type == T.ANGLE || prev.type == T.RP
+                val curStarts = cur.type == T.VAR || cur.type == T.NUM || cur.type == T.ANGLE || cur.type == T.LP || cur.type == T.FUNC
+                val prevEnds = prev.type == T.VAR || prev.type == T.NUM || prev.type == T.ANGLE || prev.type == T.RP
                 if (prevEnds && curStarts) out.add(Token(T.OP, "*"))
             }
             out.add(cur)
@@ -192,7 +207,7 @@ object Evaluator {
         val stack = ArrayList<Token>()
         for ((idx, tok) in t.withIndex()) {
             when (tok.type) {
-                T.NUM, T.ANGLE -> out.add(tok)
+                T.NUM, T.ANGLE, T.VAR -> out.add(tok)
                 T.FUNC -> stack.add(tok)
                 T.POST -> out.add(tok)
                 T.COMMA -> {
@@ -264,11 +279,12 @@ object Evaluator {
 
     private fun approx(x: Double) = Value.Approx(x)
 
-    private fun evalRpn(rpn: List<Token>): Value? {
+    private fun evalRpn(rpn: List<Token>, x: Double = 0.0, y: Double = 0.0): Value? {
         val stack = ArrayList<Value>()
         fun pop() = stack.removeAt(stack.size - 1)
         for (tok in rpn) {
             when (tok.type) {
+                T.VAR -> stack.add(approx(if (tok.s == "x") x else y))
                 T.NUM -> stack.add(tok.exact ?: approx(tok.num))
                 T.ANGLE -> stack.add(approx(tok.num * PI / 180.0))
                 T.POST -> {
