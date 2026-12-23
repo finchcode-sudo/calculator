@@ -115,6 +115,7 @@ fun CalculatorScreen() {
     var result by remember { mutableStateOf("") }
     var copied by remember { mutableStateOf("") }
     var solution by remember { mutableStateOf(emptyList<String>()) }
+    var stats by remember { mutableStateOf(false) }
     var graph by remember { mutableStateOf<Pair<String, String>?>(null) }
 
    // 侧滑/返回 双击退出：2 秒内连续滑两次才退出应用
@@ -186,6 +187,10 @@ fun CalculatorScreen() {
     fun onKey(k: CKey) {
         val kind = STRUCT_KEYS[k.label]
         when {
+            k.label == "统计" -> {
+                vibrate()
+                stats = true
+            }
             k.action == "eval" -> edit {
                 // 结果太长时只在下方显示，不回填到算式里
                 val r = resultOf(expression())
@@ -278,6 +283,7 @@ fun CalculatorScreen() {
                 )
             }
             }
+            if (stats) StatsView { stats = false }
             graph?.let { (l, r) -> GraphView(l, r, editor.plainText()) { graph = null } }
             // 抽屉打开时：点击空白区域（抽屉外）关闭抽屉
             if (drawerState.isOpen) {
