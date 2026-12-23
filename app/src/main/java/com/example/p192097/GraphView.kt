@@ -46,7 +46,13 @@ import kotlin.math.pow
 
 /** 函数图像页：单指拖动，双指缩放 */
 @Composable
-internal fun GraphView(left: String, right: String, label: String, onClose: () -> Unit) {
+internal fun GraphView(
+    left: String,
+    right: String,
+    label: String,
+    shade: Pair<Double, Double>? = null, // 定积分区间，曲线和 x 轴之间涂色
+    onClose: () -> Unit
+) {
     BackHandler(onBack = onClose)
     val f = remember(left, right) { Evaluator.compile("($left)-($right)") }
     // y=f(x) 形式直接逐点画
@@ -104,6 +110,7 @@ internal fun GraphView(left: String, right: String, label: String, onClose: () -
             val o = center + origin
             drawAxes(s, o, grid, axis)
             if (visible) {
+                if (explicit != null && shade != null) drawArea(s, o, explicit, shade)
                 if (explicit != null) drawExplicit(s, o, explicit) else if (f != null) drawImplicit(s, o, f)
             }
         }
@@ -188,6 +195,23 @@ private fun DrawScope.drawExplicit(s: Float, o: Offset, f: (Double, Double) -> D
         // 跳变超过一屏视为间断
         if (p != null && q != null && abs(p.y - q.y) < size.height) drawLine(CurveRed, q, p, 3.dp.toPx(), StrokeCap.Round)
         last = p
+        px += 2f
+    }
+}
+
+private fun DrawScope.drawArea(s: Float, o: Offset, f: (Double, Double) -> Double, range: Pair<Double, Double>) {
+    val from = minOf(range.first, range.second)
+    val to = maxOf(range.first, range.second)
+    var px = 0f
+    while (px <= size.width) {
+        val x = ((px - o.x) / s).toDouble()
+        if (x in from..to) {
+            val y = f(x, 0.0)
+            if (y.isFinite()) {
+                val top = (o.y - y * s).toFloat().coerceIn(0f, size.height)
+                drawLine(CurveRed.copy(alpha = 0.3f), Offset(px, o.y.coerceIn(0f, size.height)), Offset(px, top), 2f)
+            }
+        }
         px += 2f
     }
 }

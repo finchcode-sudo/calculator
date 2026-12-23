@@ -117,6 +117,7 @@ fun CalculatorScreen() {
     var solution by remember { mutableStateOf(emptyList<String>()) }
     var stats by remember { mutableStateOf(false) }
     var graph by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var area by remember { mutableStateOf<Triple<String, Pair<Double, Double>, String>?>(null) } // 被积式、区间、标题
 
    // 侧滑/返回 双击退出：2 秒内连续滑两次才退出应用
     val activity = context as? Activity   // ✅ 改成这个
@@ -167,6 +168,21 @@ fun CalculatorScreen() {
             Toast.makeText(context, "请先填写系数", Toast.LENGTH_SHORT).show()
         } else {
             block(sides)
+        }
+    }
+    fun showArea() {
+        val (lower, upper, body, text) = editor.definite() ?: return
+        fun bound(code: String) = try {
+            Evaluator.evaluate(code)?.let { Evaluator.toDouble(it) }
+        } catch (e: Evaluator.TooBig) {
+            null
+        }
+        val a = bound(lower)
+        val b = bound(upper)
+        if (a == null || b == null || Evaluator.compile(body) == null) {
+            Toast.makeText(context, "请填好上下限和关于 x 的被积式", Toast.LENGTH_SHORT).show()
+        } else {
+            area = Triple(body, a to b, "y=$text")
         }
     }
     LaunchedEffect(showCopyTip) {
@@ -268,7 +284,8 @@ fun CalculatorScreen() {
                     copied = copied,
                     solution = solution,
                     onGraph = { withSides { graph = it } },
-                    onSolve = { solveEquation() }
+                    onSolve = { solveEquation() },
+                    onArea = { showArea() }
                 )
                 // 光标在矩阵里时显示行列增减
                 if (version >= 0 && editor.currentMatrix() != null) {
@@ -297,6 +314,7 @@ fun CalculatorScreen() {
             }
             if (stats) StatsView { stats = false }
             graph?.let { (l, r) -> GraphView(l, r, editor.plainText()) { graph = null } }
+            area?.let { (body, range, title) -> GraphView("y", body, title, range) { area = null } }
             // 抽屉打开时：点击空白区域（抽屉外）关闭抽屉
             if (drawerState.isOpen) {
                 Box(
@@ -367,7 +385,8 @@ private fun DisplayArea(
     copied: String,
     solution: List<String>,
     onGraph: () -> Unit,
-    onSolve: () -> Unit
+    onSolve: () -> Unit,
+    onArea: () -> Unit
 ) {
     Box(
         modifier
@@ -407,6 +426,9 @@ private fun DisplayArea(
                     solution.forEach {
                         Text(it, color = TextSoft, fontSize = 20.sp, fontFamily = FontFamily.Serif, modifier = Modifier.padding(top = 8.dp))
                     }
+                }
+                if (editor.definite() != null) {
+                    Box(Modifier.padding(top = 14.dp)) { Pill("定积分", Color(0xFF26D07C), onArea) }
                 }
                 if (result.isNotEmpty()) {
                     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.Top) {

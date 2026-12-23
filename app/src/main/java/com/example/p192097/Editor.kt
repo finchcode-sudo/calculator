@@ -4,7 +4,7 @@ package com.example.p192097
 /** fn 非空的是函数结构，显示成 fn(□) 或 fn(□,□) */
 internal enum class Kind(val slots: Int, val first: Int = 0, val fn: String = "") {
     LOG(2), POW(2), ROOT(2, 1), FRAC(2), ABS(1), LN(1), LG(1), LOG2(1), FACT(1), FACT2(1),
-    DERIV(1), INT(1), DEFINT(3), SUM(3), PROD(3), LIM(3), MATRIX(2), PERM(2), COMB(2), PARAM(1),
+    DERIV(1), INT(1), DEFINT(3, 1), SUM(3), PROD(3), LIM(3), MATRIX(2), PERM(2), COMB(2), PARAM(1),
     SIN(1, fn = "sin"), COS(1, fn = "cos"), TAN(1, fn = "tan"),
     ASIN(1, fn = "asin"), ACOS(1, fn = "acos"), ATAN(1, fn = "atan"),
     LCM(2, fn = "lcm"), GCD(2, fn = "gcd"), MOD(2, fn = "mod")
@@ -180,6 +180,12 @@ internal class Editor {
         var s = seq
         while (s.owner != null && s.owner !== m) s = s.owner!!.parent
         if (m.slots.none { it === s }) moveTo(m.slots.last(), m.slots.last().items.size)
+    }
+
+    /** 最外层第一个定积分的下限、上限、被积式（求值器写法）和被积式的可读文本 */
+    fun definite(): List<String>? {
+        val s = root.items.filterIsInstance<Struct>().firstOrNull { it.kind == Kind.DEFINT } ?: return null
+        return s.slots.map { code(it) } + plain(s.slots[2])
     }
 
     /** 按换行分开的各行（忽略空行） */
@@ -381,6 +387,21 @@ internal class Editor {
             }
         }
     }
+}
+
+/** 积分变量：有 x 用 x，其次 t，再次别的字母（和 cas.py 一致） */
+internal fun integralVar(s: Seq): String {
+    val found = sortedSetOf<String>()
+    fun walk(q: Seq) {
+        q.items.forEach { n ->
+            when (n) {
+                is Atom -> if (n.show.length == 1 && n.show[0].isLetter() && n.show !in listOf("e", "π", "i")) found.add(n.show)
+                is Struct -> n.slots.forEach { walk(it) }
+            }
+        }
+    }
+    walk(s)
+    return if ("x" in found) "x" else if ("t" in found) "t" else found.firstOrNull() ?: "x"
 }
 
 /** asin 显示成 arcsin */

@@ -80,6 +80,15 @@ private fun Sym(text: String, fs: Int, italic: Boolean = false) {
     )
 }
 
+/** 积分号后面的 dx */
+@Composable
+private fun Differential(name: String, fs: Int) {
+    Row(Modifier.padding(start = 3.dp), verticalAlignment = Alignment.Bottom) {
+        Box(Modifier.padding(bottom = 2.dp)) { Sym("d", fs * 2 / 3, italic = true) }
+        Sym(name, fs, italic = true)
+    }
+}
+
 @Composable
 private fun SeqView(ed: Editor, seq: Seq, fs: Int, version: Int, onTap: (Seq, Int) -> Unit) {
     val focused = ed.seq === seq
@@ -222,11 +231,22 @@ private fun StructView(ed: Editor, s: Struct, fs: Int, version: Int, onTap: (Seq
             slot(0, fs); Sym(if (s.kind == Kind.FACT) "!" else "!!", fs)
         }
         Kind.DERIV -> Row(verticalAlignment = Alignment.Top) { parens(0); Sym("′", fs) }
-        Kind.INT -> Row(verticalAlignment = mid) { Sym("∫", fs + 8); slot(0, fs) }
-        Kind.DEFINT, Kind.SUM, Kind.PROD -> Row(verticalAlignment = mid) {
+        Kind.INT -> Row(verticalAlignment = mid) {
+            Sym("∫", fs + 20); slot(0, fs); Differential(integralVar(s.slots[0]), fs)
+        }
+        Kind.DEFINT -> Row(verticalAlignment = mid) {
+            Sym("∫", fs + 24)
+            Column {
+                Box(Modifier.padding(start = 6.dp, bottom = 3.dp)) { slot(1, small - 2) }
+                slot(0, small - 2)
+            }
+            slot(2, fs)
+            Differential(integralVar(s.slots[2]), fs)
+        }
+        Kind.SUM, Kind.PROD -> Row(verticalAlignment = mid) {
             Column(horizontalAlignment = center) {
                 slot(1, small - 4)
-                Sym(if (s.kind == Kind.DEFINT) "∫" else if (s.kind == Kind.SUM) "Σ" else "Π", fs)
+                Sym(if (s.kind == Kind.SUM) "Σ" else "Π", fs)
                 slot(0, small - 4)
             }
             slot(2, fs)
