@@ -142,7 +142,10 @@ private fun StructView(ed: Editor, s: Struct, fs: Int, version: Int, onTap: (Seq
             val inner = s.slots[0]
             val focused = ed.seq === inner
             val first = (inner.items.firstOrNull() as? Atom)?.show
+            val before = s.parent.items.getOrNull(s.parent.items.indexOf(s) - 1) as? Atom
             Row(verticalAlignment = mid) {
+                // 数字系数紧跟数字时补乘号点，免得 2 和 8 连成 28
+                if (s.hint.length == 1 && first?.all { it.isDigit() } == true && before?.show?.all { it.isDigit() } == true) Sym("·", fs)
                 // 带符号的项：没打正负号时补上
                 if (s.hint.length > 1 && first != null && first !in listOf("+", "-", "−")) Sym(s.hint.take(1), fs)
                 Box(
