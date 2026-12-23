@@ -1,5 +1,9 @@
 package com.example.p192097
 
+import java.math.BigDecimal
+import java.math.BigInteger
+import java.math.MathContext
+import java.math.RoundingMode
 import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.asin
@@ -32,7 +36,19 @@ import kotlin.math.tan
  */
 object Evaluator {
 
-    fun evaluate(expr: String): Double? {
+    /** 能精确表示的用分数（大整数），否则退回 Double */
+    sealed class Value {
+        class Exact(val n: BigInteger, val d: BigInteger) : Value()
+        class Approx(val x: Double) : Value()
+    }
+
+    class TooBig : RuntimeException()
+
+    /** 精确结果的上限，约 1.2 万位十进制 */
+    private const val MAX_BITS = 40_000
+
+    /** 结果过大时抛 TooBig */
+    fun evaluate(expr: String): Value? {
         val text = prepare(expr)
         if (text.isEmpty()) return null
         val tokens = tokenize(text) ?: return null
@@ -40,6 +56,8 @@ object Evaluator {
         val rpn = toRpn(tokens) ?: return null
         return try {
             evalRpn(rpn)
+        } catch (e: TooBig) {
+            throw e
         } catch (e: Exception) {
             null
         }
@@ -49,7 +67,7 @@ object Evaluator {
 
     private enum class T { NUM, ANGLE, OP, LP, RP, COMMA, FUNC, POST, UNSUP }
 
-    private class Token(val type: T, val s: String, val num: Double = 0.0, var unary: Boolean = false)
+    private class Token(val type: T, val s: String, val num: Double = 0.0, val exact: Value? = null, var unary: Boolean = false)
 
     private val CONSTS = mapOf('π' to PI, 'e' to E, '∞' to Double.POSITIVE_INFINITY)
     private val FUNC1 = setOf("sin", "cos", "tan", "asin", "acos", "atan", "ln", "lg", "log2", "sqrt", "abs", "floor", "ceil", "exp")
@@ -94,7 +112,7 @@ object Evaluator {
                         has = true; k++
                     }
                     if (has) out.add(Token(T.ANGLE, "angle", v + min / 60.0 + sec / 3600.0))
-                    else out.add(Token(T.NUM, "num", v))
+                    else out.add(Token(T.NUM, "num", v, parseExact(s.substring(i, j))))
                     i = k
                 }
                 c == '×' || c == '·' -> { out.add(Token(T.OP, "*")); i++ }
@@ -219,111 +237,255 @@ object Evaluator {
 
     // ---------- 后缀求值 ----------
 
-    private fun evalRpn(rpn: List<Token>): Double? {
-        val stack = ArrayList<Double>()
+    private val ONE = BigInteger.ONE
+    private val ZERO = BigInteger.ZERO
+
+    private fun int(v: BigInteger) = Value.Exact(v, ONE)
+
+    private fun rat(n: BigInteger, d: BigInteger): Value.Exact {
+        val g = n.gcd(d).let { if (d.signum() < 0) it.negate() else it }
+        val a = n / g
+        val b = d / g
+        if (a.bitLength() > MAX_BITS || b.bitLength() > MAX_BITS) throw TooBig()
+        return Value.Exact(a, b)
+    }
+
+    private fun parseExact(text: String): Value? {
+        val v = text.toBigDecimalOrNull() ?: return null
+        if (abs(v.scale().toLong()) > 10_000) return null
+        return if (v.scale() <= 0) rat(v.toBigIntegerExact(), ONE)
+        else rat(v.unscaledValue(), BigInteger.TEN.pow(v.scale()))
+    }
+
+    fun toDouble(v: Value): Double = when (v) {
+        is Value.Approx -> v.x
+        is Value.Exact -> BigDecimal(v.n).divide(BigDecimal(v.d), MathContext.DECIMAL64).toDouble()
+    }
+
+    private fun approx(x: Double) = Value.Approx(x)
+
+    private fun evalRpn(rpn: List<Token>): Value? {
+        val stack = ArrayList<Value>()
+        fun pop() = stack.removeAt(stack.size - 1)
         for (tok in rpn) {
             when (tok.type) {
-                T.NUM -> stack.add(tok.num)
-                T.ANGLE -> stack.add(tok.num * PI / 180.0)
+                T.NUM -> stack.add(tok.exact ?: approx(tok.num))
+                T.ANGLE -> stack.add(approx(tok.num * PI / 180.0))
                 T.POST -> {
-                    val a = stack.removeAt(stack.size - 1)
-                    when (tok.s) {
-                        "!" -> stack.add(fact(a) ?: return null)
-                        "!!" -> stack.add(fact2(a) ?: return null)
-                        "%" -> stack.add(a / 100.0)
-                    }
+                    val a = pop()
+                    stack.add(
+                        when (tok.s) {
+                            "!" -> fact(a, 1)
+                            "!!" -> fact(a, 2)
+                            else -> applyOp("/", a, int(BigInteger.valueOf(100)))
+                        } ?: return null
+                    )
                 }
                 T.OP -> {
                     if (tok.unary) {
-                        val a = stack.removeAt(stack.size - 1)
-                        stack.add(-a)
+                        val a = pop()
+                        stack.add(if (a is Value.Exact) Value.Exact(a.n.negate(), a.d) else approx(-toDouble(a)))
                     } else {
                         if (stack.size < 2) return null
-                        val b = stack.removeAt(stack.size - 1)
-                        val a = stack.removeAt(stack.size - 1)
+                        val b = pop()
+                        val a = pop()
                         stack.add(applyOp(tok.s, a, b) ?: return null)
                     }
                 }
                 T.FUNC -> {
                     val n = if (tok.s in FUNC2) 2 else 1
                     if (stack.size < n) return null
-                    val args = ArrayList<Double>()
-                    repeat(n) { args.add(0, stack.removeAt(stack.size - 1)) }
+                    val args = ArrayList<Value>()
+                    repeat(n) { args.add(0, pop()) }
                     stack.add(applyFunc(tok.s, args) ?: return null)
                 }
                 else -> return null
             }
         }
-        if (stack.size != 1) return null
-        return stack[0]
+        return if (stack.size == 1) stack[0] else null
     }
 
-    private fun applyOp(op: String, a: Double, b: Double): Double? = when (op) {
-        "+" -> a + b
-        "-" -> a - b
-        "*" -> a * b
-        "/" -> if (b == 0.0) null else a / b
-        "^" -> a.pow(b)
-        ":" -> if (b == 0.0) null else a / b
-        ">" -> if (a > b) 1.0 else 0.0
-        "<" -> if (a < b) 1.0 else 0.0
-        ">=" -> if (a >= b) 1.0 else 0.0
-        "<=" -> if (a <= b) 1.0 else 0.0
-        else -> null
-    }
-
-    private fun applyFunc(f: String, a: List<Double>): Double? {
-        val x = a[0]
-        return when (f) {
-            "sin" -> sin(x)
-            "cos" -> cos(x)
-            "tan" -> tan(x)
-            "asin" -> asin(x)
-            "acos" -> acos(x)
-            "atan" -> atan(x)
-            "ln" -> if (x <= 0) null else ln(x)
-            "lg" -> if (x <= 0) null else log10(x)
-            "log2" -> if (x <= 0) null else log2(x)
-            "sqrt" -> if (x < 0) null else sqrt(x)
-            "abs" -> abs(x)
-            "floor" -> floor(x)
-            "ceil" -> ceil(x)
-            "exp" -> exp(x)
-            "log" -> if (a.size < 2 || a[0] <= 0 || a[1] <= 0 || a[1] == 1.0) null else ln(a[0]) / ln(a[1])
-            "mod" -> if (a.size < 2 || a[1] == 0.0) null else a[0] % a[1]
-            "gcd" -> if (a.size < 2) null else gcd(a[0], a[1])
-            "lcm" -> if (a.size < 2) null else lcm(a[0], a[1])
-            "min" -> if (a.size < 2) null else min(a[0], a[1])
-            "max" -> if (a.size < 2) null else max(a[0], a[1])
+    private fun applyOp(op: String, a: Value, b: Value): Value? {
+        if (op == "^") return power(a, b)
+        if (a is Value.Exact && b is Value.Exact) {
+            val l = a.n * b.d
+            val r = b.n * a.d
+            fun bool(t: Boolean) = int(if (t) ONE else ZERO)
+            return when (op) {
+                "+" -> rat(l + r, a.d * b.d)
+                "-" -> rat(l - r, a.d * b.d)
+                "*" -> rat(a.n * b.n, a.d * b.d)
+                "/", ":" -> if (b.n.signum() == 0) null else rat(l, a.d * b.n)
+                ">" -> bool(l > r)
+                "<" -> bool(l < r)
+                ">=" -> bool(l >= r)
+                "<=" -> bool(l <= r)
+                else -> null
+            }
+        }
+        val x = toDouble(a)
+        val y = toDouble(b)
+        return when (op) {
+            "+" -> approx(x + y)
+            "-" -> approx(x - y)
+            "*" -> approx(x * y)
+            "/", ":" -> if (y == 0.0) null else approx(x / y)
+            ">" -> approx(if (x > y) 1.0 else 0.0)
+            "<" -> approx(if (x < y) 1.0 else 0.0)
+            ">=" -> approx(if (x >= y) 1.0 else 0.0)
+            "<=" -> approx(if (x <= y) 1.0 else 0.0)
             else -> null
         }
     }
 
-    private fun fact(a: Double): Double? {
-        if (a < 0 || a != floor(a) || a > 170) return null
-        var r = 1.0
-        for (i in 2..a.toInt()) r *= i
-        return r
+    private fun power(a: Value, b: Value): Value? {
+        if (a is Value.Exact && b is Value.Exact && b.d == ONE) {
+            val e = b.n
+            if (a.d == ONE && a.n.abs() <= ONE) {
+                if (a.n.signum() == 0) return if (e.signum() < 0) null else int(if (e.signum() == 0) ONE else ZERO)
+                return int(if (a.n.signum() < 0 && e.testBit(0)) ONE.negate() else ONE)
+            }
+            if (e.bitLength() > 20) throw TooBig()
+            val k = abs(e.toInt())
+            if (maxOf(a.n.abs().bitLength(), a.d.bitLength()).toLong() * k > MAX_BITS * 2L) throw TooBig()
+            val n = a.n.pow(k)
+            val d = a.d.pow(k)
+            return if (e.signum() >= 0) rat(n, d) else if (n.signum() == 0) null else rat(d, n)
+        }
+        return approx(toDouble(a).pow(toDouble(b)))
     }
 
-    private fun fact2(a: Double): Double? {
-        if (a < 0 || a != floor(a) || a > 300) return null
-        var r = 1.0
-        var i = a.toInt()
-        while (i > 1) { r *= i; i -= 2 }
-        return r
+    private fun roundInt(v: Value): BigInteger =
+        if (v is Value.Exact) BigDecimal(v.n).divide(BigDecimal(v.d), 0, RoundingMode.HALF_UP).toBigInteger()
+        else BigDecimal(toDouble(v)).setScale(0, RoundingMode.HALF_UP).toBigInteger()
+
+    private fun floorInt(n: BigInteger, d: BigInteger): BigInteger {
+        val qr = n.divideAndRemainder(d)
+        return if (qr[1].signum() < 0) qr[0] - ONE else qr[0]
     }
 
-    private fun gcd(a: Double, b: Double): Double? {
-        var x = abs(round(a)); var y = abs(round(b))
-        if (x > 1e9 || y > 1e9) return null
-        while (y > 0) { val t = x % y; x = y; y = t }
-        return x
+    private fun applyFunc(f: String, a: List<Value>): Value? {
+        val v = a[0]
+        if (v is Value.Exact) {
+            when (f) {
+                "abs" -> return Value.Exact(v.n.abs(), v.d)
+                "floor" -> return int(floorInt(v.n, v.d))
+                "ceil" -> return int(floorInt(v.n.negate(), v.d).negate())
+                "sqrt" -> {
+                    if (v.n.signum() < 0) return null
+                    val n = isqrt(v.n)
+                    val d = isqrt(v.d)
+                    if (n * n == v.n && d * d == v.d) return rat(n, d)
+                }
+            }
+        }
+        if (f == "mod") {
+            val b = a[1]
+            if (v is Value.Exact && b is Value.Exact) {
+                if (b.n.signum() == 0) return null
+                return rat((v.n * b.d).rem(b.n * v.d), v.d * b.d)
+            }
+            val y = toDouble(b)
+            return if (y == 0.0) null else approx(toDouble(v) % y)
+        }
+        if (f == "gcd" || f == "lcm") {
+            val p = roundInt(v).abs()
+            val q = roundInt(a[1]).abs()
+            val g = p.gcd(q)
+            return if (f == "gcd") int(g) else if (g.signum() == 0) int(ZERO) else rat(p / g * q, ONE)
+        }
+        if (f == "min" || f == "max") {
+            val less = toDouble(v) <= toDouble(a[1])
+            return if (less == (f == "min")) v else a[1]
+        }
+        val x = toDouble(v)
+        return when (f) {
+            "sin" -> approx(sin(x))
+            "cos" -> approx(cos(x))
+            "tan" -> approx(tan(x))
+            "asin" -> approx(asin(x))
+            "acos" -> approx(acos(x))
+            "atan" -> approx(atan(x))
+            "ln" -> if (x <= 0) null else approx(ln(x))
+            "lg" -> if (x <= 0) null else approx(log10(x))
+            "log2" -> if (x <= 0) null else approx(log2(x))
+            "sqrt" -> if (x < 0) null else approx(sqrt(x))
+            "abs" -> approx(abs(x))
+            "floor" -> approx(floor(x))
+            "ceil" -> approx(ceil(x))
+            "exp" -> approx(exp(x))
+            "log" -> {
+                val base = toDouble(a[1])
+                if (x <= 0 || base <= 0 || base == 1.0) null else approx(ln(x) / ln(base))
+            }
+            else -> null
+        }
     }
 
-    private fun lcm(a: Double, b: Double): Double? {
-        val g = gcd(a, b) ?: return null
-        if (g == 0.0) return 0.0
-        return abs(a * b) / g
+    /** 整数平方根（BigInteger.sqrt 在旧版安卓上没有） */
+    private fun isqrt(n: BigInteger): BigInteger {
+        if (n.signum() == 0) return n
+        var x = ONE.shiftLeft((n.bitLength() + 1) / 2)
+        while (true) {
+            val y = (x + n / x).shiftRight(1)
+            if (y >= x) return x
+            x = y
+        }
+    }
+
+    private fun fact(a: Value, step: Int): Value? {
+        val v = if (a is Value.Exact) {
+            if (a.d != ONE) return null
+            a.n
+        } else {
+            val x = toDouble(a)
+            if (x != floor(x) || abs(x) > 1e9) return null
+            BigInteger.valueOf(x.toLong())
+        }
+        if (v.signum() < 0) return null
+        if (v > BigInteger.valueOf(8000)) throw TooBig()
+        var r = ONE
+        var i = v.toInt()
+        while (i > 1) {
+            r *= BigInteger.valueOf(i.toLong())
+            if (r.bitLength() > MAX_BITS) throw TooBig()
+            i -= step
+        }
+        return int(r)
+    }
+
+    // ---------- 显示 ----------
+
+    /** sep 是整数部分三位一组的分隔符，传空串则不分组 */
+    fun format(v: Value, sep: String = ""): String {
+        fun group(plain: String): String {
+            val sign = if (plain.startsWith("-")) "-" else ""
+            val body = plain.removePrefix("-")
+            val whole = body.substringBefore('.')
+            val rest = body.substring(whole.length)
+            val head = (whole.length - 1) % 3 + 1
+            val grouped = (listOf(whole.take(head)) + whole.drop(head).chunked(3)).joinToString(sep)
+            return sign + grouped + rest
+        }
+        val tiny = BigDecimal("1e-9")
+        val dec: BigDecimal = when (v) {
+            is Value.Exact -> {
+                if (v.d == ONE) return group(v.n.toString())
+                val q = BigDecimal(v.n).divide(BigDecimal(v.d), MathContext(MAX_BITS / 3))
+                if (q.abs() < tiny) return q.round(MathContext(9)).stripTrailingZeros().toString().replace("E", "e")
+                q
+            }
+            is Value.Approx -> {
+                val x = v.x
+                if (x.isNaN()) return "错误"
+                if (x.isInfinite()) return if (x > 0) "∞" else "-∞"
+                if (x != 0.0 && (abs(x) >= 1e15 || abs(x) < 1e-9)) {
+                    return String.format(java.util.Locale.US, "%.8e", x).replace("e+", "e")
+                }
+                BigDecimal(x)
+            }
+        }
+        val r = dec.setScale(10, RoundingMode.HALF_UP)
+        return group(if (r.signum() == 0) "0" else r.stripTrailingZeros().toPlainString())
     }
 }

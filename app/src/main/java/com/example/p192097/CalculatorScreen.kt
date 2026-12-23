@@ -59,6 +59,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -72,11 +73,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.layout.onSizeChanged
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.text.DecimalFormat
-import java.text.DecimalFormatSymbols
-import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -114,6 +113,7 @@ fun CalculatorScreen() {
     var vibrateOn by remember { mutableStateOf(true) }
     var showCopyTip by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf("") }
+    var copied by remember { mutableStateOf("") }
 
    // 侧滑/返回 双击退出：2 秒内连续滑两次才退出应用
     val activity = context as? Activity   // ✅ 改成这个
@@ -129,7 +129,8 @@ fun CalculatorScreen() {
     }
 
     LaunchedEffect(version) {
-        result = Evaluator.evaluate(editor.expression())?.let { formatNumber(it) } ?: ""
+        val expr = editor.expression()
+        result = withContext(Dispatchers.Default) { resultOf(expr) }
     }
     LaunchedEffect(showCopyTip) {
         if (showCopyTip) { delay(1800); showCopyTip = false }
@@ -149,10 +150,11 @@ fun CalculatorScreen() {
         val kind = STRUCT_KEYS[k.label]
         when {
             k.action == "eval" -> edit {
-                val r = Evaluator.evaluate(expression())
-                if (r != null) {
+                // 结果太长时只在下方显示，不回填到算式里
+                val r = resultOf(expression())
+                if (r.isNotEmpty() && r.length <= 30 && r != TOO_BIG) {
                     clear()
-                    formatRaw(r).forEach { insertAtom(it.toString()) }
+                    r.replace(", ", "").forEach { insertAtom(it.toString()) }
                 }
             }
             k.action == "template" -> edit { insertTemplate(k.label) }
@@ -208,11 +210,15 @@ fun CalculatorScreen() {
                     result = result,
                     showCopyTip = showCopyTip,
                     onCopy = {
-                        if (!editor.isEmpty()) {
-                            clipboard.setText(AnnotatedString(editor.plainText()))
+                        val text = if (result.isNotEmpty() && result != TOO_BIG) result.replace(", ", "")
+                        else editor.plainText()
+                        if (text.isNotEmpty()) {
+                            clipboard.setText(AnnotatedString(text))
+                            copied = text
                             showCopyTip = true
                         }
-                    }
+                    },
+                    copied = copied
                 )
                 BottomBar(
                     onClear = { edit { clear() } },
@@ -293,7 +299,8 @@ private fun DisplayArea(
     onTap: (Seq, Int) -> Unit,
     result: String,
     showCopyTip: Boolean,
-    onCopy: () -> Unit
+    onCopy: () -> Unit,
+    copied: String
 ) {
     Box(
         modifier
@@ -311,27 +318,33 @@ private fun DisplayArea(
             val lines = (listOf(-1) + breaks).zip(breaks + items.size).map { (a, b) -> a + 1 to b }
             var linesHeight by remember { mutableStateOf(0) }
 
-            Row(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-                if (lines.size > 1) {
-                    val h = with(LocalDensity.current) { linesHeight.toDp() }
-                    Canvas(Modifier.width(20.dp).height(h)) { drawBrace(TextLight) }
-                    Spacer(Modifier.width(4.dp))
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                Row(Modifier.fillMaxWidth()) {
+                    if (lines.size > 1) {
+                        val h = with(LocalDensity.current) { linesHeight.toDp() }
+                        Canvas(Modifier.width(20.dp).height(h)) { drawBrace(TextLight) }
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    Column(Modifier.weight(1f).onSizeChanged { linesHeight = it.height }) {
+                        lines.forEach { (from, to) -> MathLine(editor, from, to, version, onTap) }
+                    }
                 }
-                Column(Modifier.weight(1f).onSizeChanged { linesHeight = it.height }) {
-                    lines.forEach { (from, to) -> MathLine(editor, from, to, version, onTap) }
+                if (result.isNotEmpty()) {
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.Top) {
+                        Text(
+                            "=$result",
+                            color = TextSoft,
+                            fontSize = 28.sp,
+                            lineHeight = 33.sp,
+                            fontFamily = FontFamily.Serif,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = onCopy) { TopIcon("copy", Yellow) }
+                    }
                 }
-            }
-            if (result.isNotEmpty()) {
-                Text(
-                    result,
-                    color = TextGray,
-                    fontSize = 17.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
         }
-        if (!editor.isEmpty()) {
+        if (!editor.isEmpty() && result.isEmpty()) {
             IconButton(
                 onClick = onCopy,
                 modifier = Modifier
@@ -353,7 +366,7 @@ private fun DisplayArea(
             ) {
                 Text("已复制", color = Color(0xFF999999), fontSize = 11.sp)
                 Text(
-                    editor.plainText(),
+                    copied,
                     color = Color(0xFF222222),
                     fontSize = 13.sp,
                     maxLines = 2,
@@ -589,6 +602,8 @@ private fun TopIcon(type: String, tint: Color, dimmed: Boolean = false, size: Dp
             "copy" -> {
                 box(0.33f, 0.16f, 0.55f, 0.55f, 0.08f)
                 box(0.16f, 0.33f, 0.55f, 0.55f, 0.08f)
+                line(0.33f, 0.605f, 0.54f, 0.605f)
+                line(0.435f, 0.5f, 0.435f, 0.71f)
             }
         }
     }
@@ -683,24 +698,10 @@ private fun vibrateDevice(context: Context) {
     }
 }
 
-private fun formatNumber(d: Double): String {
-    if (d.isNaN()) return "错误"
-    if (d.isInfinite()) return if (d > 0) "∞" else "-∞"
-    val a = abs(d)
-    return if (a != 0.0 && (a >= 1e15 || a < 1e-9)) {
-        String.format(Locale.US, "%.8e", d).replace("e+", "e")
-    } else {
-        DecimalFormat("#,##0.##########", DecimalFormatSymbols(Locale.US)).format(d)
-    }
-}
+private const val TOO_BIG = "结果过大"
 
-private fun formatRaw(d: Double): String {
-    if (d.isNaN()) return ""
-    if (d.isInfinite()) return if (d > 0) "1e999" else "-1e999"
-    val a = abs(d)
-    return if (a != 0.0 && (a >= 1e15 || a < 1e-9)) {
-        String.format(Locale.US, "%.10e", d)
-    } else {
-        DecimalFormat("0.##########", DecimalFormatSymbols(Locale.US)).format(d)
-    }
+private fun resultOf(expr: String): String = try {
+    Evaluator.evaluate(expr)?.let { Evaluator.format(it, ", ") } ?: ""
+} catch (e: Evaluator.TooBig) {
+    TOO_BIG
 }
