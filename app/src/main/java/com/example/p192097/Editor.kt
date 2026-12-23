@@ -18,7 +18,25 @@ internal class Atom(val show: String, val code: String = show) : Node()
 /** hint：模板系数框里的提示字母，以 + 或 − 开头表示带符号项 */
 internal class Struct(val kind: Kind, val hint: String = "") : Node() {
     lateinit var parent: Seq
-    val slots: List<Seq> = List(kind.slots) { Seq(this) }
+    /** 矩阵的行数、列数；格子按行依次存放在 slots 里 */
+    var rows = 2
+        private set
+    var cols = 2
+        private set
+    val slots: MutableList<Seq> = MutableList(if (kind == Kind.MATRIX) 4 else kind.slots) { Seq(this) }
+
+    fun resize(r: Int, c: Int) {
+        val next = List(r * c) { i ->
+            val row = i / c
+            val col = i % c
+            if (row < rows && col < cols) slots[row * cols + col] else Seq(this)
+        }
+        rows = r
+        cols = c
+        slots.clear()
+        slots.addAll(next)
+    }
+
     fun isEmpty() = slots.all { it.items.isEmpty() }
 }
 
@@ -147,6 +165,23 @@ internal class Editor {
 
     private fun isBreak(n: Node) = n is Atom && n.show == "\n"
 
+    /** 光标所在的最内层矩阵 */
+    fun currentMatrix(): Struct? {
+        var s = seq.owner
+        while (s != null && s.kind != Kind.MATRIX) s = s.parent.owner
+        return s
+    }
+
+    /** 增减矩阵的行和列（1 到 6），原有内容保留 */
+    fun resizeMatrix(dRows: Int, dCols: Int) {
+        val m = currentMatrix() ?: return
+        m.resize((m.rows + dRows).coerceIn(1, 6), (m.cols + dCols).coerceIn(1, 6))
+        // 光标所在的格子被删掉时挪到最后一格
+        var s = seq
+        while (s.owner != null && s.owner !== m) s = s.owner!!.parent
+        if (m.slots.none { it === s }) moveTo(m.slots.last(), m.slots.last().items.size)
+    }
+
     /** 按换行分开的各行（忽略空行） */
     fun lines(): List<List<Node>> {
         val out = mutableListOf(mutableListOf<Node>())
@@ -161,7 +196,7 @@ internal class Editor {
     }
 
     private fun hasCalculus(s: Seq): Boolean = s.items.any { n ->
-        n is Struct && (n.kind in listOf(Kind.DERIV, Kind.INT, Kind.DEFINT, Kind.SUM, Kind.PROD, Kind.LIM) ||
+        n is Struct && (n.kind in listOf(Kind.DERIV, Kind.INT, Kind.DEFINT, Kind.SUM, Kind.PROD, Kind.LIM, Kind.MATRIX) ||
             n.slots.any { hasCalculus(it) })
     }
 
@@ -333,7 +368,7 @@ internal class Editor {
                     Kind.SUM -> "Σ[${v[0]},${v[1]}](${v[2]})"
                     Kind.PROD -> "Π[${v[0]},${v[1]}](${v[2]})"
                     Kind.LIM -> "lim[${v[0]}→${v[1]}](${v[2]})"
-                    Kind.MATRIX -> "[${v[0]};${v[1]}]"
+                    Kind.MATRIX -> v.chunked(n.cols).joinToString(";", "[", "]") { it.joinToString(",") }
                     Kind.PERM -> "A(${v[0]},${v[1]})"
                     Kind.COMB -> "C(${v[0]},${v[1]})"
                     Kind.SIN, Kind.COS, Kind.TAN, Kind.ASIN, Kind.ACOS, Kind.ATAN,

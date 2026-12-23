@@ -17,7 +17,11 @@ internal object SymPy {
         ":" to "/", ">" to ">", "<" to "<", ">=" to ">=", "<=" to "<=", "," to ","
     )
 
-    fun expression(editor: Editor): String? = attempt { items(editor.root.items) }
+    fun expression(editor: Editor): String? = attempt {
+        val text = items(editor.root.items)
+        // 矩阵运算里 × 单独记成 @，好让两个向量做叉积
+        if ("Matrix(" in text) items(editor.root.items, matrix = true) else text
+    }
 
     fun sides(editor: Editor): Pair<String, String>? {
         val all = editor.root.items
@@ -38,7 +42,7 @@ internal object SymPy {
     fun needed(s: Seq): Boolean = s.items.any { n ->
         when (n) {
             is Atom -> n.show == "i" || (n.show.length == 1 && n.show[0].isLetter() && n.show !in listOf("e", "π"))
-            is Struct -> n.kind in listOf(Kind.DERIV, Kind.INT, Kind.DEFINT, Kind.SUM, Kind.PROD, Kind.LIM) ||
+            is Struct -> n.kind in listOf(Kind.DERIV, Kind.INT, Kind.DEFINT, Kind.SUM, Kind.PROD, Kind.LIM, Kind.MATRIX) ||
                 n.slots.any { needed(it) }
         }
     }
@@ -49,12 +53,14 @@ internal object SymPy {
         null
     }
 
-    private fun items(list: List<Node>): String {
+    private fun items(list: List<Node>, matrix: Boolean = false): String {
         val out = ArrayList<Piece>()
         for (n in list) {
             when (n) {
-                is Struct -> out.add(Piece(struct(n), starts = true, ends = true))
-                is Atom -> atom(n.show, n.code, out)
+                is Struct -> out.add(Piece(struct(n, matrix), starts = true, ends = true))
+                is Atom ->
+                    if (matrix && n.show == "×") out.add(Piece("@", starts = false, ends = false))
+                    else atom(n.show, n.code, out)
             }
         }
         if (out.isEmpty()) throw Unsupported()
@@ -94,15 +100,15 @@ internal object SymPy {
         }
     }
 
-    private fun struct(s: Struct): String {
-        fun v(k: Int) = "(" + items(s.slots[k].items) + ")"
+    private fun struct(s: Struct, matrix: Boolean): String {
+        fun v(k: Int) = "(" + items(s.slots[k].items, matrix) + ")"
         fun empty(k: Int) = s.slots[k].items.isEmpty()
 
         /** 下限框写成 n=1 时拆出变量 */
         fun lower(k: Int): Pair<String, String> {
             val list = s.slots[k].items
             val eq = list.indexOfFirst { it is Atom && it.show == "=" }
-            return if (eq < 0) "None" to v(k) else items(list.take(eq)) to "(" + items(list.drop(eq + 1)) + ")"
+            return if (eq < 0) "None" to v(k) else items(list.take(eq), matrix) to "(" + items(list.drop(eq + 1), matrix) + ")"
         }
 
         return when (s.kind) {
@@ -127,7 +133,9 @@ internal object SymPy {
                 "${if (s.kind == Kind.SUM) "SUM" else "PRODUCT"}(${v(2)},$name,$start,${v(1)})"
             }
             Kind.LIM -> "LIM(${v(2)},${if (empty(0)) "None" else v(0)},${v(1)})"
-            Kind.MATRIX -> "Matrix([${v(0)},${v(1)}])"
+            Kind.MATRIX -> (0 until s.rows).joinToString(",", "Matrix([", "])") { r ->
+                (0 until s.cols).joinToString(",", "[", "]") { c -> v(r * s.cols + c) }
+            }
             Kind.PERM -> "ff(${v(0)},${v(1)})"
             Kind.COMB -> "binomial(${v(0)},${v(1)})"
             Kind.PARAM -> {

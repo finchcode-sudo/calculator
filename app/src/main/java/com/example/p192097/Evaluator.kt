@@ -137,6 +137,7 @@ object Evaluator {
                 c == ')' || c == ']' || c == '}' -> { out.add(Token(T.RP, c.toString())); i++ }
                 c == ',' -> { out.add(Token(T.COMMA, ",")); i++ }
                 c == '√' -> { out.add(Token(T.FUNC, "sqrt")); i++ }
+                c == '∞' -> { out.add(Token(T.NUM, "c", Double.POSITIVE_INFINITY)); i++ }
                 c == '%' -> { out.add(Token(T.POST, "%")); i++ }
                 c == '!' -> {
                     if (i + 1 < n && s[i + 1] == '!') { out.add(Token(T.POST, "!!")); i += 2 }

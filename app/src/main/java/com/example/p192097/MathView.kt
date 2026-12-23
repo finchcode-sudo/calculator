@@ -2,6 +2,7 @@ package com.example.p192097
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -236,12 +237,26 @@ private fun StructView(ed: Editor, s: Struct, fs: Int, version: Int, onTap: (Seq
             }
             slot(2, fs)
         }
-        Kind.MATRIX -> Row(verticalAlignment = mid) {
-            Sym("[", fs * 2)
-            Column(horizontalAlignment = center, modifier = Modifier.padding(horizontal = 2.dp)) {
-                slot(0, small); slot(1, small)
+        Kind.MATRIX -> Row(
+            Modifier
+                .padding(horizontal = 2.dp)
+                .drawBehind {
+                    val w = 1.6.dp.toPx()
+                    val e = 5.dp.toPx()
+                    listOf(0f to e, size.width to size.width - e).forEach { (x, inner) ->
+                        drawLine(TextLight, Offset(x, 0f), Offset(x, size.height), w, StrokeCap.Round)
+                        drawLine(TextLight, Offset(x, 0f), Offset(inner, 0f), w, StrokeCap.Round)
+                        drawLine(TextLight, Offset(x, size.height), Offset(inner, size.height), w, StrokeCap.Round)
+                    }
+                }
+                .padding(horizontal = 6.dp, vertical = 3.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            for (c in 0 until s.cols) {
+                Column(horizontalAlignment = center, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for (r in 0 until s.rows) slot(r * s.cols + c, small + 2)
+                }
             }
-            Sym("]", fs * 2)
         }
         Kind.PERM, Kind.COMB -> Row(verticalAlignment = mid) {
             Sym(if (s.kind == Kind.PERM) "A" else "C", fs, italic = true)

@@ -257,7 +257,7 @@ fun CalculatorScreen() {
                     result = result,
                     showCopyTip = showCopyTip,
                     onCopy = {
-                        val text = if (result.isNotEmpty() && result != TOO_BIG && result != BUSY) result.replace(", ", "")
+                        val text = if (result.isNotEmpty() && result != TOO_BIG && result != BUSY) result.replace(", ", "").trim()
                         else editor.plainText()
                         if (text.isNotEmpty()) {
                             clipboard.setText(AnnotatedString(text))
@@ -270,6 +270,18 @@ fun CalculatorScreen() {
                     onGraph = { withSides { graph = it } },
                     onSolve = { solveEquation() }
                 )
+                // 光标在矩阵里时显示行列增减
+                if (version >= 0 && editor.currentMatrix() != null) {
+                    Row(
+                        Modifier.fillMaxWidth().background(BgMain).padding(start = 16.dp, bottom = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Pill("+行", Yellow) { edit { resizeMatrix(1, 0) } }
+                        Pill("−行", Yellow) { edit { resizeMatrix(-1, 0) } }
+                        Pill("+列", Yellow) { edit { resizeMatrix(0, 1) } }
+                        Pill("−列", Yellow) { edit { resizeMatrix(0, -1) } }
+                    }
+                }
                 BottomBar(
                     onClear = { edit { clear() } },
                     onEnter = { edit { newLine() } },

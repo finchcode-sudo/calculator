@@ -1,5 +1,10 @@
 """SymPy 计算：式子由 Editor.sympy() 生成"""
+import ast
+
+from sympy.matrices.exceptions import NonInvertibleMatrixError, ShapeError
+from sympy.matrices.matrixbase import MatrixBase
 from sympy import (
+    nan, zoo,
     Abs, E, I, Integer, Integral, Limit, Matrix, Mod, Poly, Product, Rational, S, Sum,
     Symbol, acos, asin, atan, binomial, cos, diff, factorial, factorial2, ff, gcd,
     integrate, lcm, limit, log, oo, pi, product, root, simplify, sin, solve, sqrt,
@@ -58,7 +63,65 @@ def _approx(v):
     return "\n≈ " + _text(v.evalf(12))
 
 
+def _vectors(a, b):
+    return (isinstance(a, MatrixBase) and isinstance(b, MatrixBase)
+            and a.shape == b.shape and 1 in a.shape and max(a.shape) > 1)
+
+
+def _cross(a, b):
+    """×：两个向量做叉积（二维的结果是一个数），其余按普通乘法"""
+    if _vectors(a, b):
+        if len(a) == 3:
+            return a.cross(b)
+        if len(a) == 2:
+            return a[0] * b[1] - a[1] * b[0]
+    return a * b
+
+
+def _dot(a, b):
+    """•：两个向量做点积，其余按普通乘法"""
+    return a.dot(b) if _vectors(a, b) else a * b
+
+
+def _abs(a):
+    """矩阵外面的绝对值号是行列式"""
+    return a.det() if isinstance(a, MatrixBase) else Abs(a)
+
+
+class _MatrixOps(ast.NodeTransformer):
+    def visit_BinOp(self, node):
+        self.generic_visit(node)
+        name = {ast.Mult: "_dot", ast.MatMult: "_cross"}.get(type(node.op))
+        if name is None:
+            return node
+        return ast.Call(ast.Name(name, ast.Load()), [node.left, node.right], [])
+
+    def visit_Name(self, node):
+        return ast.Name("_abs", node.ctx) if node.id == "Abs" else node
+
+
+def _matrix(expr):
+    try:
+        tree = ast.fix_missing_locations(_MatrixOps().visit(ast.parse(expr, mode="eval")))
+        v = eval(compile(tree, "<matrix>", "eval"))
+        if not isinstance(v, MatrixBase):
+            v = simplify(v)
+            return _text(v) + _approx(v)
+        if v.has(zoo) or v.has(nan):
+            return "无法求出"
+        rows = ["  ".join(_text(simplify(x)) for x in v.row(i)) for i in range(v.rows)]
+        return "\n" + "\n".join(rows)
+    except ShapeError:
+        return "矩阵维数不匹配"
+    except NonInvertibleMatrixError:
+        return "矩阵不可逆"
+    except Exception:
+        return ""
+
+
 def run(expr):
+    if "Matrix(" in expr:
+        return _matrix(expr)
     try:
         indefinite = expr.startswith("INT(")
         v = eval(expr)
