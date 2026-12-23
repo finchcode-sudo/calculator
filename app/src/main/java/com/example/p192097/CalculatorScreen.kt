@@ -141,7 +141,8 @@ fun CalculatorScreen() {
             delay(400)
             result = BUSY
             r = Cas.run(context, py)
-            result = r
+            // 化简后和原式一样就不重复显示
+            result = if (r == editor.plainText()) "" else r
         }
     }
     fun solveEquation() {
@@ -187,7 +188,9 @@ fun CalculatorScreen() {
             k.action == "eval" -> edit {
                 // 结果太长时只在下方显示，不回填到算式里
                 val r = resultOf(expression())
-                if (r.isNotEmpty() && r.length <= 30 && r != TOO_BIG) {
+                if (r.isEmpty()) {
+                    insertEquals()
+                } else if (r.length <= 30 && r != TOO_BIG) {
                     clear()
                     r.replace(", ", "").forEach { insertAtom(it.toString()) }
                 }

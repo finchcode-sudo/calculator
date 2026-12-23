@@ -115,6 +115,27 @@ internal class Editor {
 
     private fun isDigit(n: Node) = n is Atom && n.show.length == 1 && (n.show[0].isDigit() || n.show == ".")
 
+    /** 含字母的式子按 = 输入等号（方程）；求和、连乘的下限框里用来写 n=1 */
+    fun insertEquals() {
+        val o = seq.owner
+        if (o != null && (o.kind == Kind.SUM || o.kind == Kind.PROD) && seq === o.slots[0]) {
+            insertAtom("=")
+            return
+        }
+        if (!SymPy.needed(root) || hasCalculus(root)) return
+        if (root.items.any { it is Atom && it.show == "=" }) return
+        while (seq.owner != null) {
+            val s = seq.owner!!
+            moveTo(s.parent, s.parent.items.indexOf(s) + 1)
+        }
+        insertAtom("=")
+    }
+
+    private fun hasCalculus(s: Seq): Boolean = s.items.any { n ->
+        n is Struct && (n.kind in listOf(Kind.DERIV, Kind.INT, Kind.DEFINT, Kind.SUM, Kind.PROD, Kind.LIM) ||
+            n.slots.any { hasCalculus(it) })
+    }
+
     fun newLine() {
         // 换行只出现在最外层
         while (seq.owner != null) {
