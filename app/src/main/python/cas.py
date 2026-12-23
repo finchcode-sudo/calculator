@@ -119,6 +119,11 @@ def _matrix(expr):
         return ""
 
 
+def POLAR(r, t):
+    """极坐标 r∠t 换成 a+bi"""
+    return r * cos(t) + r * sin(t) * I
+
+
 def run(expr):
     if "Matrix(" in expr:
         return _matrix(expr)
@@ -127,7 +132,8 @@ def run(expr):
         v = eval(expr)
         if v.has(Integral, Sum, Limit):
             return "无法求出"
-        v = simplify(v)
+        # 极坐标保持 a+bi 的写法，不让化简成指数形式
+        v = v.expand() if "POLAR(" in expr else simplify(v)
         s = _text(v)
         if len(s) > 4000:
             return "结果过大"

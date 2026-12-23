@@ -41,7 +41,7 @@ internal object SymPy {
     /** 只有微积分结构或含字母时才需要 SymPy */
     fun needed(s: Seq): Boolean = s.items.any { n ->
         when (n) {
-            is Atom -> n.show == "i" || (n.show.length == 1 && n.show[0].isLetter() && n.show !in listOf("e", "π"))
+            is Atom -> n.show == "i" || n.show == "∠" || (n.show.length == 1 && n.show[0].isLetter() && n.show !in listOf("e", "π"))
             is Struct -> n.kind in listOf(Kind.DERIV, Kind.INT, Kind.DEFINT, Kind.SUM, Kind.PROD, Kind.LIM, Kind.MATRIX) ||
                 n.slots.any { needed(it) }
         }
@@ -54,6 +54,7 @@ internal object SymPy {
     }
 
     private fun items(list: List<Node>, matrix: Boolean = false): String {
+        if (list.any { it is Atom && it.show == "∠" }) return polarSum(list, matrix)
         val out = ArrayList<Piece>()
         for (n in list) {
             when (n) {
@@ -72,6 +73,42 @@ internal object SymPy {
             prev = p
         }
         return text.toString()
+    }
+
+    /** 按最外层的加减号拆开，每一项里的 r∠θ 单独换算 */
+    private fun polarSum(list: List<Node>, matrix: Boolean): String {
+        val text = StringBuilder()
+        var depth = 0
+        var from = 0
+        fun term(to: Int) {
+            val part = list.subList(from, to)
+            val at = part.indexOfFirst { it is Atom && it.show == "∠" }
+            text.append(if (at < 0) items(part, matrix) else polar(part.take(at), part.drop(at + 1), matrix))
+        }
+        list.forEachIndexed { i, n ->
+            val show = (n as? Atom)?.show ?: return@forEachIndexed
+            if (show in listOf("(", "[", "{")) depth++
+            if (show in listOf(")", "]", "}")) depth--
+            // 紧跟在 ∠ 或运算符后面的减号是负号，不拆
+            val before = (list.getOrNull(i - 1) as? Atom)?.show
+            if (depth == 0 && i > 0 && show in listOf("+", "-", "−") && before !in listOf("∠", "×", "·", "÷", "+", "-", "−")) {
+                term(i)
+                text.append(OPS.getValue(show))
+                from = i + 1
+            }
+        }
+        // 整个式子被括号包着时无法拆项
+        if (from == 0 && (list.firstOrNull() as? Atom)?.show == "(") throw Unsupported()
+        term(list.size)
+        return text.toString()
+    }
+
+    /** 模 r、辐角 θ；没写 ° 时也按角度算 */
+    private fun polar(r: List<Node>, angle: List<Node>, matrix: Boolean): String {
+        if (angle.any { it is Atom && it.show == "∠" }) throw Unsupported()
+        val theta = items(angle, matrix)
+        val degrees = angle.any { it is Atom && it.show == "°" }
+        return "POLAR(${items(r, matrix)},${if (degrees) theta else "($theta)*pi/180"})"
     }
 
     private fun number(t: String): String {

@@ -158,7 +158,7 @@ internal class Editor {
         while (to < top.items.size && !isBreak(top.items[to])) to++
         val line = Seq().also { it.items.addAll(top.items.subList(from, to)) }
         if (!SymPy.needed(line) || hasCalculus(line)) return
-        if (line.items.any { it is Atom && it.show == "=" }) return
+        if (line.items.any { it is Atom && (it.show == "=" || it.show == "∠") }) return
         moveTo(top, at)
         insertAtom("=")
     }

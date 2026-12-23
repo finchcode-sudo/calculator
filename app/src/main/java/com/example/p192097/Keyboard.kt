@@ -336,7 +336,7 @@ private fun KeyFace(label: String) {
                 isNum -> Text(label, color = color, fontSize = 30.sp)
                 isOp -> Text(label, color = color, fontSize = 32.sp)
                 label.length > 1 && label[0].code > 0x2E80 -> Text(label, color = color, fontSize = 17.sp)
-                else -> Serif(label, color, if (label.length > 3) 20 else 26)
+                else -> Serif(label, color, if (label.length > 5) 17 else if (label.length > 3) 20 else 26)
             }
         }
     }
