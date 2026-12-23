@@ -4,6 +4,19 @@ import android.graphics.Paint
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
@@ -33,7 +46,7 @@ import kotlin.math.pow
 
 /** 函数图像页：单指拖动，双指缩放 */
 @Composable
-internal fun GraphView(left: String, right: String, onClose: () -> Unit) {
+internal fun GraphView(left: String, right: String, label: String, onClose: () -> Unit) {
     BackHandler(onBack = onClose)
     val f = remember(left, right) { Evaluator.compile("($left)-($right)") }
     // y=f(x) 形式直接逐点画
@@ -42,44 +55,90 @@ internal fun GraphView(left: String, right: String, onClose: () -> Unit) {
     }
     var scale by remember { mutableStateOf(0f) } // 每单位像素
     var origin by remember { mutableStateOf(Offset.Zero) } // 原点相对中心的偏移
-    Box(
+    var visible by remember { mutableStateOf(true) }
+    // (8)/(x) 这类多余括号去掉
+    val title = remember(label) { label.replace(Regex("\\((\\w+)\\)"), "$1") }
+    Column(
         Modifier
             .fillMaxSize()
             .background(BgMain)
             // 挡住下面界面的点击
-            .pointerInput(Unit) {
-                detectTransformGestures { centroid, pan, zoom, _ ->
-                    if (scale > 0f) {
-                        val s = (scale * zoom).coerceIn(2f, 5000f)
-                        val z = s / scale
-                        val c = centroid - Offset(size.width / 2f, size.height / 2f)
-                        origin = c - (c - origin) * z + pan
-                        scale = s
-                    }
+            .pointerInput(Unit) { detectTapGestures { } }
+    ) {
+        Box(Modifier.fillMaxWidth().height(56.dp)) {
+            val ink = TextLight
+            Box(
+                Modifier.align(Alignment.CenterStart).clickable { onClose() }.padding(horizontal = 16.dp, vertical = 16.dp)
+            ) {
+                Canvas(Modifier.size(24.dp)) {
+                    val w = 2.5.dp.toPx()
+                    val mid = Offset(2.dp.toPx(), size.height / 2)
+                    drawLine(ink, mid, Offset(size.width, size.height / 2), w, StrokeCap.Round)
+                    drawLine(ink, mid, Offset(size.width * 0.45f, size.height * 0.1f), w, StrokeCap.Round)
+                    drawLine(ink, mid, Offset(size.width * 0.45f, size.height * 0.9f), w, StrokeCap.Round)
                 }
             }
-    ) {
-        val axis = TextSoft
-        val grid = Divider
-        Canvas(Modifier.fillMaxSize().clipToBounds()) {
-            if (scale == 0f) scale = size.width / 12f
-            val s = if (scale == 0f) size.width / 12f else scale
+            Text("函数图像", color = TextLight, fontSize = 20.sp, modifier = Modifier.align(Alignment.Center))
+        }
+        val axis = TextLight
+        val grid = TextSoft.copy(alpha = 0.18f)
+        Canvas(
+            Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .clipToBounds()
+                .pointerInput(Unit) {
+                    detectTransformGestures { centroid, pan, zoom, _ ->
+                        if (scale > 0f) {
+                            val s = (scale * zoom).coerceIn(2f, 5000f)
+                            val z = s / scale
+                            val c = centroid - Offset(size.width / 2f, size.height / 2f)
+                            origin = c - (c - origin) * z + pan
+                            scale = s
+                        }
+                    }
+                }
+        ) {
+            if (scale == 0f) scale = size.width / 24f
+            val s = if (scale == 0f) size.width / 24f else scale
             val o = center + origin
             drawAxes(s, o, grid, axis)
-            if (explicit != null) drawExplicit(s, o, explicit) else if (f != null) drawImplicit(s, o, f)
+            if (visible) {
+                if (explicit != null) drawExplicit(s, o, explicit) else if (f != null) drawImplicit(s, o, f)
+            }
         }
-        Text(
-            "关闭",
-            color = Yellow,
-            fontSize = 17.sp,
-            modifier = Modifier.align(Alignment.TopEnd).clickable { onClose() }.padding(16.dp)
-        )
+        Row(
+            Modifier.fillMaxWidth().background(BgKey).padding(horizontal = 24.dp, vertical = 18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Canvas(Modifier.size(34.dp, 22.dp).clickable { visible = !visible }) {
+                val c = if (visible) Yellow else Yellow.copy(alpha = 0.35f)
+                val eye = Path().apply {
+                    moveTo(0f, size.height / 2)
+                    quadraticBezierTo(size.width / 2, -size.height / 2, size.width, size.height / 2)
+                    quadraticBezierTo(size.width / 2, size.height * 1.5f, 0f, size.height / 2)
+                    close()
+                }
+                drawPath(eye, c)
+                drawCircle(Color(0xFF222732), size.height * 0.28f)
+                drawCircle(c, size.height * 0.12f)
+            }
+            Spacer(Modifier.width(12.dp))
+            Text(
+                "1.  " + title + if (explicit != null) "   (−∞ < x < ∞)" else "",
+                color = CurveRed,
+                fontSize = 20.sp,
+                fontFamily = FontFamily.Serif
+            )
+        }
     }
 }
 
+private val CurveRed = Color(0xFFFF2D55)
+
 private fun DrawScope.drawAxes(s: Float, o: Offset, grid: androidx.compose.ui.graphics.Color, axis: androidx.compose.ui.graphics.Color) {
     // 刻度间隔取 1、2、5 × 10ⁿ
-    val raw = 60.dp.toPx() / s
+    val raw = 25.dp.toPx() / s
     val base = 10f.pow(floor(log10(raw)))
     val step = base * if (raw / base < 2) 2 else if (raw / base < 5) 5 else 10
     val paint = Paint().apply {
@@ -88,22 +147,35 @@ private fun DrawScope.drawAxes(s: Float, o: Offset, grid: androidx.compose.ui.gr
         isAntiAlias = true
     }
     fun label(v: Float) = if (abs(v - v.toLong()) < 1e-4f) v.toLong().toString() else "%.3g".format(v)
+    val dash = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))
     var i = ceil(-o.x / s / step).toInt()
     while (i * step * s + o.x <= size.width) {
         val x = i * step * s + o.x
-        drawLine(grid, Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
+        drawLine(grid, Offset(x, 0f), Offset(x, size.height), 1.dp.toPx(), pathEffect = dash)
         if (i != 0) drawContext.canvas.nativeCanvas.drawText(label(i * step), x + 4f, o.y.coerceIn(30f, size.height - 8f) - 6f, paint)
         i++
     }
     var j = ceil((o.y - size.height) / s / step).toInt()
     while (o.y - j * step * s >= 0f) {
         val y = o.y - j * step * s
-        drawLine(grid, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+        drawLine(grid, Offset(0f, y), Offset(size.width, y), 1.dp.toPx(), pathEffect = dash)
         if (j != 0) drawContext.canvas.nativeCanvas.drawText(label(j * step), o.x.coerceIn(4f, size.width - 60f) + 6f, y - 4f, paint)
         j++
     }
     drawLine(axis, Offset(0f, o.y), Offset(size.width, o.y), 1.5.dp.toPx())
     drawLine(axis, Offset(o.x, 0f), Offset(o.x, size.height), 1.5.dp.toPx())
+    // 箭头、轴名和原点
+    val a = 7.dp.toPx()
+    val w = 1.5.dp.toPx()
+    drawLine(axis, Offset(size.width, o.y), Offset(size.width - a, o.y - a * 0.7f), w)
+    drawLine(axis, Offset(size.width, o.y), Offset(size.width - a, o.y + a * 0.7f), w)
+    drawLine(axis, Offset(o.x, 0f), Offset(o.x - a * 0.7f, a), w)
+    drawLine(axis, Offset(o.x, 0f), Offset(o.x + a * 0.7f, a), w)
+    val canvas = drawContext.canvas.nativeCanvas
+    canvas.drawText("0", o.x + 4f, o.y + paint.textSize + 4f, paint)
+    paint.textSize = 18.sp.toPx()
+    canvas.drawText("x", size.width - 16.dp.toPx(), o.y + 24.dp.toPx(), paint)
+    canvas.drawText("y", o.x - 18.dp.toPx(), 18.dp.toPx(), paint)
 }
 
 private fun DrawScope.drawExplicit(s: Float, o: Offset, f: (Double, Double) -> Double) {
@@ -114,7 +186,7 @@ private fun DrawScope.drawExplicit(s: Float, o: Offset, f: (Double, Double) -> D
         val p = if (y.isFinite()) Offset(px, (o.y - y * s).toFloat()) else null
         val q = last
         // 跳变超过一屏视为间断
-        if (p != null && q != null && abs(p.y - q.y) < size.height) drawLine(Yellow, q, p, 2.dp.toPx())
+        if (p != null && q != null && abs(p.y - q.y) < size.height) drawLine(CurveRed, q, p, 3.dp.toPx(), StrokeCap.Round)
         last = p
         px += 2f
     }
@@ -147,7 +219,7 @@ private fun DrawScope.drawImplicit(s: Float, o: Offset, f: (Double, Double) -> D
             cross(v[i][j + 1], v[i][j], d, a)
             var k = 0
             while (k + 1 < pts.size) {
-                drawLine(Yellow, pts[k], pts[k + 1], 2.dp.toPx())
+                drawLine(CurveRed, pts[k], pts[k + 1], 3.dp.toPx(), StrokeCap.Round)
                 k += 2
             }
         }

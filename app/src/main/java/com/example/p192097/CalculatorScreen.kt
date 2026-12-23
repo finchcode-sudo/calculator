@@ -278,7 +278,7 @@ fun CalculatorScreen() {
                 )
             }
             }
-            graph?.let { (l, r) -> GraphView(l, r) { graph = null } }
+            graph?.let { (l, r) -> GraphView(l, r, editor.plainText()) { graph = null } }
             // 抽屉打开时：点击空白区域（抽屉外）关闭抽屉
             if (drawerState.isOpen) {
                 Box(
