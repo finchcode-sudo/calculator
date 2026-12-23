@@ -23,16 +23,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -71,6 +64,12 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.unit.Dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.DecimalFormat
@@ -82,77 +81,19 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 // ---------------- 颜色（支持白天/夜间两套主题） ----------------
-// AppTheme.isLight 由顶部工具栏的"亮度/主题"图标切换，
-// 不再调节屏幕真实亮度，而是整体切换深色/浅色配色。
-private object AppTheme {
+internal object UiTheme {
     var isLight by mutableStateOf(false)
 }
 
-private val Yellow = Color(0xFFFFC107)
+internal val Yellow = Color(0xFFFFB800)
 
-// 深色主题配色
-private val BgMainDark = Color(0xFF101014)
-private val BgKeyboardDark = Color(0xFF141417)
-private val BgKeyDark = Color(0xFF1E1E23)
-private val TextGrayDark = Color(0xFF9E9E9E)
-private val TextLightDark = Color(0xFFE8E8E8)
-private val DrawerBgDark = Color(0xFF16161A)
-
-// 浅色主题配色
-private val BgMainLight = Color(0xFFF5F5F5)
-private val BgKeyboardLight = Color(0xFFECECEC)
-private val BgKeyLight = Color(0xFFFFFFFF)
-private val TextGrayLight = Color(0xFF757575)
-private val TextLightLight = Color(0xFF1A1A1A)
-private val DrawerBgLight = Color(0xFFFFFFFF)
-
-// 以下作为"当前主题"取值，读取处会随 AppTheme.isLight 的变化自动重组
-private val BgMain: Color get() = if (AppTheme.isLight) BgMainLight else BgMainDark
-private val BgKeyboard: Color get() = if (AppTheme.isLight) BgKeyboardLight else BgKeyboardDark
-private val BgKey: Color get() = if (AppTheme.isLight) BgKeyLight else BgKeyDark
-private val TextGray: Color get() = if (AppTheme.isLight) TextGrayLight else TextGrayDark
-private val TextLight: Color get() = if (AppTheme.isLight) TextLightLight else TextLightDark
-private val DrawerBg: Color get() = if (AppTheme.isLight) DrawerBgLight else DrawerBgDark
-
-// ---------------- 键盘模式 ----------------
-private enum class KeyboardMode(val label: String) {
-    ARITH("+−\n×÷"), FUNC("f"), LETTERS("a-z"), CUSTOM("f(x)")
-}
-
-private data class CKey(val label: String, val insert: String? = null, val action: String? = null)
-
-private val ARITH_KEYS = listOf(
-    listOf(CKey("log", "lg("), CKey("xʸ", "^"), CKey("√", "√"), CKey("frac", "/"), CKey("÷", "÷")),
-    listOf(CKey("x", "x"), CKey("7", "7"), CKey("8", "8"), CKey("9", "9"), CKey("×", "×")),
-    listOf(CKey("y", "y"), CKey("4", "4"), CKey("5", "5"), CKey("6", "6"), CKey("−", "−")),
-    listOf(CKey("%", "%"), CKey("1", "1"), CKey("2", "2"), CKey("3", "3"), CKey("+", "+")),
-    listOf(CKey("(", "("), CKey(")", ")"), CKey("0", "0"), CKey(".", "."), CKey("=", null, "eval"))
-)
-
-private val FUNC_KEYS = listOf(
-    listOf(CKey("z", "z"), CKey("{", "{"), CKey("}", "}"), CKey("[", "["), CKey("]", "]")),
-    listOf(CKey("sin", "sin("), CKey("cos", "cos("), CKey("tan", "tan("), CKey("矩阵A", "A"), CKey("矩阵C", "C")),
-    listOf(CKey("arcsin", "asin("), CKey("arccos", "acos("), CKey("arctan", "atan("), CKey("公倍数", "lcm("), CKey("公约数", "gcd(")),
-    listOf(CKey("°", "°"), CKey("′", "′"), CKey("″", "″"), CKey("π", "π"), CKey("e", "e")),
-    listOf(CKey("i", "i"), CKey("∞", "∞"), CKey("∠", "∠"), CKey("!", "!"), CKey("‼", "!!")),
-    listOf(CKey("| |", "|"), CKey("log₁₀", "lg("), CKey("log₂", "log2("), CKey("mod", "mod("), CKey("ln", "ln(")),
-    listOf(CKey("∫", "∫"), CKey("导数", "d"), CKey(">", ">"), CKey("≥", ">="), CKey("", null)),
-    listOf(CKey("<", "<"), CKey("≤", "<="), CKey(":", ":"), CKey("Σ", "Σ"), CKey("Π", "Π")),
-    listOf(CKey("矩阵[ ]", "["), CKey("·", "·"), CKey("×", "×"), CKey("统计", "统计"), CKey("lim", "lim("))
-)
-
-private val LETTER_KEYS = listOf(
-    listOf(CKey("a", "a"), CKey("b", "b"), CKey("c", "c"), CKey("k", "k"), CKey("m", "m")),
-    listOf(CKey("n", "n"), CKey("ρ", "ρ"), CKey("θ", "θ"))
-)
-
-private val CUSTOM_TEMPLATES = listOf(
-    "y=kx+b", "y=k/x", "y=ax²+bx+c", "y=a(x−h)²+k", "y=aˣ", "y=logₐx",
-    "(x−a)²+(y−b)²=r²", "x²+y²+ax+by+c=0",
-    "x²/a²+y²/b²=1", "(x−k)²/a²+(y−h)²/b²=1",
-    "x²/a²−y²/b²=1", "(x−k)²/a²−(y−h)²/b²=1",
-    "y²=2px"
-)
+internal val BgMain: Color get() = if (UiTheme.isLight) Color(0xFFF5F6FA) else Color(0xFF222732)
+internal val BgKey: Color get() = if (UiTheme.isLight) Color(0xFFFFFFFF) else Color(0xFF2F3442)
+internal val Divider: Color get() = if (UiTheme.isLight) Color(0xFFE2E4EC) else Color(0xFF272B37)
+internal val TextGray: Color get() = if (UiTheme.isLight) Color(0xFF757575) else Color(0xFF9EA3B5)
+internal val TextLight: Color get() = if (UiTheme.isLight) Color(0xFF1A1A1A) else Color(0xFFFFFFFF)
+internal val TextSoft: Color get() = if (UiTheme.isLight) Color(0xFF3A4060) else Color(0xFFCDD2F0)
+private val DrawerBg: Color get() = if (UiTheme.isLight) Color(0xFFFFFFFF) else Color(0xFF222732)
 
 private val NAV_ITEMS = listOf(
     "计算" to "calc", "分数" to "fraction", "教程" to "book", "单位转换" to "convert",
@@ -169,7 +110,6 @@ fun CalculatorScreen() {
     val clipboard = LocalClipboardManager.current
 
     var tfv by remember { mutableStateOf(TextFieldValue("")) }
-    var mode by remember { mutableStateOf(KeyboardMode.ARITH) }
     var vibrateOn by remember { mutableStateOf(true) }
     var showCopyTip by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf("") }
@@ -257,7 +197,7 @@ fun CalculatorScreen() {
 
     fun toggleTheme() {
         vibrate()
-        AppTheme.isLight = !AppTheme.isLight
+        UiTheme.isLight = !UiTheme.isLight
     }
 
     ModalNavigationDrawer(
@@ -282,18 +222,17 @@ fun CalculatorScreen() {
             Modifier
                 .fillMaxSize()
         ) {
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .background(BgMain)
-            ) {
+            BoxWithConstraints(Modifier.fillMaxSize().background(BgMain)) {
+            // 键盘高度按按键宽度推算：露出约 5 行
+            val keyboardHeight = minOf((maxWidth - RAIL_WIDTH) / 5 * 1.06f * 5.14f, maxHeight * 0.56f)
+            Column(Modifier.fillMaxSize()) {
                 TopBar(
                     onMenu = { scope.launch { drawerState.open() } },
                     vibrateOn = vibrateOn,
                     onToggleVibrate = { vibrateOn = !vibrateOn },
                     onToggleTheme = { toggleTheme() },
                     onHistory = { Toast.makeText(context, "历史记录开发中", Toast.LENGTH_SHORT).show() },
-                    onGame = { Toast.makeText(context, "趣味游戏开发中", Toast.LENGTH_SHORT).show() }
+                    onMath = { Toast.makeText(context, "功能开发中", Toast.LENGTH_SHORT).show() }
                 )
                 DisplayArea(
                     modifier = Modifier.weight(1f),
@@ -316,11 +255,10 @@ fun CalculatorScreen() {
                     onBack = { backspace() }
                 )
                 KeyboardArea(
-                    modifier = Modifier.weight(1.3f),
-                    mode = mode,
-                    onModeChange = { mode = it },
+                    modifier = Modifier.height(keyboardHeight),
                     onKey = { onKey(it) }
                 )
+            }
             }
             // 抽屉打开时：点击空白区域（抽屉外）关闭抽屉
             if (drawerState.isOpen) {
@@ -347,33 +285,34 @@ private fun TopBar(
     onToggleVibrate: () -> Unit,
     onToggleTheme: () -> Unit,
     onHistory: () -> Unit,
-    onGame: () -> Unit
+    onMath: () -> Unit
 ) {
     Row(
-        Modifier
-            .fillMaxWidth()
-            .height(52.dp)
-            .background(BgMain),
+        Modifier.fillMaxWidth().height(56.dp).background(BgMain),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        IconButton(onClick = onMenu) {
-            Icon(Icons.Default.Menu, contentDescription = "菜单", tint = TextLight)
-        }
-        Text(
-            "计算",
-            color = TextLight,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.weight(1f)
-        )
-        // 深色主题下显示"太阳"图标（点击切到白天模式）；
-        // 浅色主题下显示"月亮"图标（点击切回夜间模式）。默认夜间。
-        IconButton(onClick = onToggleTheme) {
-            TopIcon(if (AppTheme.isLight) "moon" else "bright", TextLight)
-        }
+        Spacer(Modifier.width(11.dp))
+        IconButton(onClick = onMenu) { TopIcon("menu", TextLight) }
+        Spacer(Modifier.width(12.dp))
+        Text("计算", color = TextLight, fontSize = 20.sp, modifier = Modifier.weight(1f))
+        IconButton(onClick = onToggleTheme) { TopIcon(if (UiTheme.isLight) "moon" else "bright", TextLight) }
+        Spacer(Modifier.width(9.dp))
         IconButton(onClick = onToggleVibrate) { TopIcon("vibrate", TextLight, dimmed = !vibrateOn) }
+        Spacer(Modifier.width(7.dp))
         IconButton(onClick = onHistory) { TopIcon("history", TextLight) }
-        IconButton(onClick = onGame) { TopIcon("game", TextLight) }
+        Spacer(Modifier.width(3.dp))
+        IconButton(onClick = onMath) {
+            Box(
+                Modifier.size(20.dp).border(1.6.dp, TextLight, RoundedCornerShape(6.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    "数", color = TextLight, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
+                )
+            }
+        }
+        Spacer(Modifier.width(6.dp))
     }
 }
 
@@ -396,7 +335,7 @@ private fun DisplayArea(
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
+                .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp)
         ) {
             val text = tfv.text
             val lineCount = tfv.text.count { it == '\n' } + 1
@@ -515,182 +454,19 @@ private fun BottomBar(
     onRight: () -> Unit,
     onBack: () -> Unit
 ) {
-    // 固定只有 5 个图标，均匀分布，不再显示实时算式文本
     Row(
-        Modifier
-            .fillMaxWidth()
-            .height(52.dp)
-            .background(BgMain),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceEvenly
+        Modifier.fillMaxWidth().height(55.dp).background(BgKey),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        IconButton(onClick = onClear) {
-            Icon(Icons.Default.Delete, contentDescription = "清空", tint = TextLight)
-        }
-        IconButton(onClick = onEnter) { Text("⏎", color = TextLight, fontSize = 20.sp) }
-        IconButton(onClick = onLeft) {
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "左移", tint = TextLight)
-        }
-        IconButton(onClick = onRight) {
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "右移", tint = TextLight)
-        }
-        IconButton(onClick = onBack) { Text("⌫", color = TextLight, fontSize = 20.sp) }
-    }
-}
-
-// ================= 键盘区 =================
-
-@Composable
-private fun KeyboardArea(
-    modifier: Modifier = Modifier,
-    mode: KeyboardMode,
-    onModeChange: (KeyboardMode) -> Unit,
-    onKey: (CKey) -> Unit
-) {
-    Row(
-        modifier
-            .fillMaxWidth()
-            .background(BgKeyboard)
-    ) {
-        ModeRail(mode, onModeChange)
-        when (mode) {
-            KeyboardMode.ARITH -> GridKeyboard(Modifier.weight(1f), ARITH_KEYS, rowWeight = true, onKey = onKey)
-            KeyboardMode.FUNC -> GridKeyboard(Modifier.weight(1f), FUNC_KEYS, rowWeight = false, onKey = onKey)
-            KeyboardMode.LETTERS -> LettersKeyboard(Modifier.weight(1f), onKey)
-            KeyboardMode.CUSTOM -> CustomKeyboard(Modifier.weight(1f), onKey)
-        }
-    }
-}
-
-@Composable
-private fun ModeRail(selected: KeyboardMode, onSelect: (KeyboardMode) -> Unit) {
-    Column(
-        Modifier
-            .width(54.dp)
-            .fillMaxHeight()
-            .background(BgKeyboard)
-    ) {
-        KeyboardMode.values().forEach { m ->
-            val on = m == selected
+        listOf(
+            "trash" to onClear, "enter" to onEnter, "left" to onLeft,
+            "right" to onRight, "backspace" to onBack
+        ).forEach { (icon, action) ->
             Box(
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .background(if (on) Yellow else Color.Transparent)
-                    .clickable { onSelect(m) },
+                Modifier.weight(1f).fillMaxHeight().clickable { action() },
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    m.label,
-                    color = if (on) Color(0xFF1A1A1A) else TextGray,
-                    fontSize = 13.sp,
-                    fontWeight = if (on) FontWeight.Bold else FontWeight.Normal
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun GridKeyboard(modifier: Modifier, rows: List<List<CKey>>, rowWeight: Boolean, onKey: (CKey) -> Unit) {
-    Column(
-        modifier
-            .fillMaxHeight()
-            .padding(start = 3.dp, end = 3.dp, top = 3.dp, bottom = 3.dp)
-    ) {
-        rows.forEach { row ->
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .then(if (rowWeight) Modifier.weight(1f) else Modifier.height(46.dp)),
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                row.forEach { k -> KeyButton(k, Modifier.weight(1f).fillMaxHeight(), onKey) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun KeyButton(k: CKey, modifier: Modifier, onKey: (CKey) -> Unit) {
-    val isNum = k.label.length == 1 && (k.label[0].isDigit() || k.label[0] == '.')
-    val enabled = k.insert != null || k.action != null
-    val isEval = k.action == "eval"
-    Box(
-        modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (isEval) Yellow else BgKey)
-            .clickable(enabled = enabled) { onKey(k) },
-        contentAlignment = Alignment.Center
-    ) {
-        if (k.label.isNotEmpty()) {
-            Text(
-                k.label,
-                color = when {
-                    isEval -> Color(0xFF1A1A1A)
-                    isNum -> TextLight
-                    else -> Yellow
-                },
-                fontSize = if (isNum) 22.sp else 16.sp,
-                fontWeight = if (isNum) FontWeight.Medium else FontWeight.Normal,
-                maxLines = 1
-            )
-        }
-    }
-}
-
-@Composable
-private fun LettersKeyboard(modifier: Modifier, onKey: (CKey) -> Unit) {
-    Column(
-        modifier
-            .fillMaxHeight(),
-        verticalArrangement = Arrangement.Center
-    ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = 6.dp, end = 6.dp, bottom = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            LETTER_KEYS[0].forEach { k -> KeyButton(k, Modifier.weight(1f).height(64.dp), onKey) }
-        }
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = 6.dp, end = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Spacer(Modifier.weight(1f))
-            LETTER_KEYS[1].forEach { k -> KeyButton(k, Modifier.weight(1f).height(64.dp), onKey) }
-            Spacer(Modifier.weight(1f))
-        }
-    }
-}
-
-@Composable
-private fun CustomKeyboard(modifier: Modifier, onKey: (CKey) -> Unit) {
-    LazyColumn(
-        modifier
-            .fillMaxHeight(),
-        contentPadding = PaddingValues(8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        items(CUSTOM_TEMPLATES) { t ->
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(42.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(BgKey)
-                    .clickable { onKey(CKey(t, t)) },
-                contentAlignment = Alignment.CenterStart
-            ) {
-                Text(
-                    t,
-                    color = Yellow,
-                    fontSize = 15.sp,
-                    modifier = Modifier.padding(horizontal = 12.dp)
-                )
+                TopIcon(icon, TextLight, size = 26.dp)
             }
         }
     }
@@ -823,74 +599,76 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBrace(color: Co
     )
 }
 
-
 // ================= 线框图标（Canvas） =================
 
 @Composable
-private fun TopIcon(type: String, tint: Color, dimmed: Boolean = false) {
-    Canvas(Modifier.size(22.dp)) {
-        val s = size.minDimension
+private fun TopIcon(type: String, tint: Color, dimmed: Boolean = false, size: Dp = 24.dp) {
+    Canvas(Modifier.size(size)) {
+        val s = this.size.minDimension
         val c = if (dimmed) tint.copy(alpha = 0.35f) else tint
-        val w = 1.6.dp.toPx()
-        val st = Stroke(width = w, cap = StrokeCap.Round)
+        val w = 1.9.dp.toPx()
+        val st = Stroke(width = w, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        fun line(x1: Float, y1: Float, x2: Float, y2: Float) =
+            drawLine(c, Offset(s * x1, s * y1), Offset(s * x2, s * y2), w, StrokeCap.Round)
+        fun shape(vararg p: Float, close: Boolean = true) {
+            val path = Path()
+            path.moveTo(s * p[0], s * p[1])
+            for (i in 2 until p.size step 2) path.lineTo(s * p[i], s * p[i + 1])
+            if (close) path.close()
+            drawPath(path, c, style = st)
+        }
+        fun box(x: Float, y: Float, bw: Float, bh: Float, r: Float) =
+            drawRoundRect(c, Offset(s * x, s * y), Size(s * bw, s * bh), CornerRadius(s * r), style = st)
         when (type) {
+            "menu" -> {
+                line(0.1f, 0.2f, 0.9f, 0.2f)
+                line(0.1f, 0.5f, 0.66f, 0.5f)
+                line(0.1f, 0.8f, 0.9f, 0.8f)
+            }
             "bright" -> {
-                val r = s * 0.16f
-                drawCircle(c, r, style = st)
+                drawCircle(c, s * 0.23f, style = st)
                 for (i in 0 until 8) {
-                    val ang = i * PI / 4
-                    val x1 = s / 2 + cos(ang).toFloat() * r * 1.8f
-                    val y1 = s / 2 + sin(ang).toFloat() * r * 1.8f
-                    val x2 = s / 2 + cos(ang).toFloat() * r * 2.5f
-                    val y2 = s / 2 + sin(ang).toFloat() * r * 2.5f
-                    drawLine(c, Offset(x1, y1), Offset(x2, y2), w, StrokeCap.Round)
+                    val a = (i * PI / 4).toFloat()
+                    line(0.5f + cos(a) * 0.39f, 0.5f + sin(a) * 0.39f, 0.5f + cos(a) * 0.47f, 0.5f + sin(a) * 0.47f)
                 }
             }
             "moon" -> {
-                // 弯月形状：大圆减去偏移的小圆，得到新月轮廓，再描边绘制
-                val r = s * 0.3f
-                val cx = s / 2f
-                val cy = s / 2f
-                val outer = Path().apply {
-                    addOval(Rect(Offset(cx - r, cy - r), Size(r * 2f, r * 2f)))
-                }
-                val offsetX = r * 0.75f
-                val inner = Path().apply {
-                    addOval(Rect(Offset(cx - r + offsetX, cy - r), Size(r * 2f, r * 2f)))
-                }
-                val crescent = Path().apply { op(outer, inner, PathOperation.Difference) }
-                drawPath(crescent, c, style = st)
+                val r = s * 0.36f
+                val outer = Path().apply { addOval(Rect(Offset(s / 2 - r, s / 2 - r), Size(r * 2, r * 2))) }
+                val inner = Path().apply { addOval(Rect(Offset(s / 2 - r * 0.25f, s / 2 - r), Size(r * 2, r * 2))) }
+                drawPath(Path().apply { op(outer, inner, PathOperation.Difference) }, c, style = st)
             }
             "vibrate" -> {
-                val xs = floatArrayOf(0.22f, 0.5f, 0.78f)
-                val hs = floatArrayOf(0.42f, 0.68f, 0.52f)
-                for (i in 0..2) {
-                    val x = s * xs[i]
-                    val h = s * hs[i]
-                    drawLine(c, Offset(x, s / 2 - h / 2), Offset(x, s / 2 + h / 2), w, StrokeCap.Round)
-                }
+                rotate(30f) { box(0.31f, 0.14f, 0.38f, 0.72f, 0.09f) }
+                shape(0.2f, 0.16f, 0.1f, 0.26f, 0.14f, 0.4f, 0.05f, 0.52f, close = false)
+                shape(0.95f, 0.48f, 0.86f, 0.6f, 0.9f, 0.74f, 0.8f, 0.84f, close = false)
             }
             "history" -> {
-                val r = s * 0.3f
-                drawCircle(c, r, style = st)
-                drawLine(c, Offset(s / 2, s / 2), Offset(s / 2 + r * 0.6f, s / 2 - r * 0.5f), w, StrokeCap.Round)
-                drawLine(c, Offset(s / 2 + r * 0.6f, s / 2 - r * 0.5f), Offset(s / 2 + r * 0.85f, s / 2 - r * 0.3f), w, StrokeCap.Round)
-                drawLine(c, Offset(s / 2 + r * 0.6f, s / 2 - r * 0.5f), Offset(s / 2 + r * 0.5f, s / 2 - r * 0.72f), w, StrokeCap.Round)
+                drawCircle(c, s * 0.45f, style = st)
+                shape(0.5f, 0.24f, 0.5f, 0.52f, 0.7f, 0.52f, close = false)
             }
-            "game" -> {
-                val bw = s * 0.88f
-                val bh = s * 0.5f
-                val left = (s - bw) / 2
-                val top = (s - bh) / 2
-                drawRoundRect(c, Offset(left, top), Size(bw, bh), CornerRadius(s * 0.14f), style = st)
-                drawLine(c, Offset(s / 2, s * 0.4f), Offset(s / 2, s * 0.6f), w, StrokeCap.Round)
-                drawLine(c, Offset(s / 2 - s * 0.08f, s / 2), Offset(s / 2 + s * 0.08f, s / 2), w, StrokeCap.Round)
-                drawCircle(c, s * 0.05f, Offset(s * 0.3f, s / 2), style = st)
-                drawCircle(c, s * 0.05f, Offset(s * 0.7f, s / 2), style = st)
+            "trash" -> {
+                line(0.06f, 0.24f, 0.94f, 0.24f)
+                shape(0.34f, 0.22f, 0.36f, 0.07f, 0.64f, 0.07f, 0.66f, 0.22f, close = false)
+                shape(0.16f, 0.26f, 0.2f, 0.93f, 0.8f, 0.93f, 0.84f, 0.26f, close = false)
+                line(0.36f, 0.46f, 0.38f, 0.73f)
+                line(0.5f, 0.46f, 0.5f, 0.73f)
+                line(0.64f, 0.46f, 0.62f, 0.73f)
+            }
+            "enter" -> {
+                shape(0.88f, 0.1f, 0.88f, 0.55f, 0.8f, 0.66f, 0.12f, 0.66f, close = false)
+                shape(0.35f, 0.43f, 0.12f, 0.66f, 0.35f, 0.89f, close = false)
+            }
+            "left" -> shape(0.18f, 0.5f, 0.72f, 0.12f, 0.72f, 0.88f)
+            "right" -> shape(0.82f, 0.5f, 0.28f, 0.12f, 0.28f, 0.88f)
+            "backspace" -> {
+                shape(-0.05f, 0.5f, 0.27f, 0.16f, 1.05f, 0.16f, 1.05f, 0.84f, 0.27f, 0.84f)
+                line(0.48f, 0.36f, 0.76f, 0.64f)
+                line(0.76f, 0.36f, 0.48f, 0.64f)
             }
             "copy" -> {
-                drawRoundRect(c, Offset(s * 0.33f, s * 0.16f), Size(s * 0.55f, s * 0.55f), CornerRadius(s * 0.08f), style = st)
-                drawRoundRect(c, Offset(s * 0.16f, s * 0.33f), Size(s * 0.55f, s * 0.55f), CornerRadius(s * 0.08f), style = st)
+                box(0.33f, 0.16f, 0.55f, 0.55f, 0.08f)
+                box(0.16f, 0.33f, 0.55f, 0.55f, 0.08f)
             }
         }
     }
