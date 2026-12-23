@@ -49,6 +49,15 @@ internal data class CKey(val label: String, val insert: String? = null, val acti
 
 private fun k(s: String) = CKey(s, s)
 
+/** 插入带占位框结构的按键 */
+internal val STRUCT_KEYS = mapOf(
+    "#logab" to Kind.LOG, "#pow" to Kind.POW, "#root" to Kind.ROOT, "#frac" to Kind.FRAC,
+    "#abs" to Kind.ABS, "#ln" to Kind.LN, "#log10" to Kind.LG, "#log2" to Kind.LOG2,
+    "#fact" to Kind.FACT, "#fact2" to Kind.FACT2, "#deriv" to Kind.DERIV, "#int" to Kind.INT,
+    "#defint" to Kind.DEFINT, "#sum" to Kind.SUM, "#prod" to Kind.PROD, "#lim" to Kind.LIM,
+    "#matrix" to Kind.MATRIX, "#perm" to Kind.PERM, "#comb" to Kind.COMB
+)
+
 // 以 # 开头的 label 是带虚线方框的图形按键
 private val GRID_ROWS: List<List<CKey?>> = listOf(
     // ---- +−×÷ ----
@@ -148,7 +157,7 @@ internal fun KeyboardArea(modifier: Modifier = Modifier, onKey: (CKey) -> Unit) 
                     }
                     Column(Modifier.weight(3f)) {
                         list.forEach { t ->
-                            Cell(Modifier.fillMaxWidth().height(tplH), { onKey(k(plain(t))) }) { Formula(t) }
+                            Cell(Modifier.fillMaxWidth().height(tplH), { onKey(CKey(t, action = "template")) }) { Formula(t) }
                         }
                     }
                 }
@@ -156,11 +165,6 @@ internal fun KeyboardArea(modifier: Modifier = Modifier, onKey: (CKey) -> Unit) 
         }
     }
     }
-}
-
-private fun plain(t: String) = Regex("\\[([^/\\]]+)/([^\\]]+)\\]").replace(t) {
-    val (n, d) = it.destructured
-    "$n/$d"
 }
 
 @Composable

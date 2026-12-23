@@ -58,10 +58,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -71,6 +69,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.layout.onSizeChanged
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.DecimalFormat
@@ -110,7 +109,8 @@ fun CalculatorScreen() {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
 
-    var tfv by remember { mutableStateOf(TextFieldValue("")) }
+    val editor = remember { Editor() }
+    var version by remember { mutableStateOf(0) }
     var vibrateOn by remember { mutableStateOf(true) }
     var showCopyTip by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf("") }
@@ -128,8 +128,8 @@ fun CalculatorScreen() {
         }
     }
 
-    LaunchedEffect(tfv.text) {
-        result = Evaluator.evaluate(tfv.text)?.let { formatNumber(it) } ?: ""
+    LaunchedEffect(version) {
+        result = Evaluator.evaluate(editor.expression())?.let { formatNumber(it) } ?: ""
     }
     LaunchedEffect(showCopyTip) {
         if (showCopyTip) { delay(1800); showCopyTip = false }
@@ -139,61 +139,26 @@ fun CalculatorScreen() {
         if (vibrateOn) vibrateDevice(context)
     }
 
-    fun insertText(t: String) {
+    fun edit(block: Editor.() -> Unit) {
         vibrate()
-        val sel = tfv.selection
-        val text = tfv.text.substring(0, sel.start) + t + tfv.text.substring(sel.end)
-        tfv = TextFieldValue(text, TextRange(sel.start + t.length))
+        editor.block()
+        version++
     }
 
     fun onKey(k: CKey) {
+        val kind = STRUCT_KEYS[k.label]
         when {
-            k.action == "eval" -> {
-                vibrate()
-                val r = Evaluator.evaluate(tfv.text)
+            k.action == "eval" -> edit {
+                val r = Evaluator.evaluate(expression())
                 if (r != null) {
-                    val s = formatRaw(r)
-                    tfv = TextFieldValue(s, TextRange(s.length))
+                    clear()
+                    formatRaw(r).forEach { insertAtom(it.toString()) }
                 }
             }
-            k.insert != null -> insertText(k.insert)
+            k.action == "template" -> edit { insertTemplate(k.label) }
+            kind != null -> edit { insertStruct(kind) }
+            k.insert != null -> edit { insertKey(k.insert) }
         }
-    }
-
-    fun backspace() {
-        vibrate()
-        val sel = tfv.selection
-        when {
-            sel.start != sel.end -> tfv = tfv.copy(
-                text = tfv.text.substring(0, sel.start) + tfv.text.substring(sel.end),
-                selection = TextRange(sel.start)
-            )
-            sel.start > 0 -> tfv = tfv.copy(
-                text = tfv.text.substring(0, sel.start - 1) + tfv.text.substring(sel.start),
-                selection = TextRange(sel.start - 1)
-            )
-        }
-    }
-
-    fun moveCursor(d: Int) {
-        vibrate()
-        val p = (tfv.selection.start + d).coerceIn(0, tfv.text.length)
-        tfv = tfv.copy(selection = TextRange(p))
-    }
-
-    fun onEnter() {
-        vibrate()
-        // 不再往文本里插入 "{" 字符，改为纯换行；
-        // 真正的花括号由 DisplayArea 用 Canvas 单独画出来，随行数自动变高。
-        val expr = tfv.text
-        val cur = tfv.selection.start
-        val ne = expr.substring(0, cur) + "\n" + expr.substring(cur)
-        tfv = TextFieldValue(ne, TextRange(cur + 1))
-    }
-
-    fun clearAll() {
-        vibrate()
-        tfv = TextFieldValue("")
     }
 
     fun toggleTheme() {
@@ -237,23 +202,24 @@ fun CalculatorScreen() {
                 )
                 DisplayArea(
                     modifier = Modifier.weight(1f),
-                    tfv = tfv,
-                    onValueChange = { tfv = it },
+                    editor = editor,
+                    version = version,
+                    onTap = { seq, i -> editor.moveTo(seq, i); version++ },
                     result = result,
                     showCopyTip = showCopyTip,
                     onCopy = {
-                        if (tfv.text.isNotEmpty()) {
-                            clipboard.setText(AnnotatedString(tfv.text))
+                        if (!editor.isEmpty()) {
+                            clipboard.setText(AnnotatedString(editor.plainText()))
                             showCopyTip = true
                         }
                     }
                 )
                 BottomBar(
-                    onClear = { clearAll() },
-                    onEnter = { onEnter() },
-                    onLeft = { moveCursor(-1) },
-                    onRight = { moveCursor(1) },
-                    onBack = { backspace() }
+                    onClear = { edit { clear() } },
+                    onEnter = { edit { newLine() } },
+                    onLeft = { edit { move(-1) } },
+                    onRight = { edit { move(1) } },
+                    onBack = { edit { backspace() } }
                 )
                 KeyboardArea(
                     modifier = Modifier.height(keyboardHeight),
@@ -322,8 +288,9 @@ private fun TopBar(
 @Composable
 private fun DisplayArea(
     modifier: Modifier = Modifier,
-    tfv: TextFieldValue,
-    onValueChange: (TextFieldValue) -> Unit,
+    editor: Editor,
+    version: Int,
+    onTap: (Seq, Int) -> Unit,
     result: String,
     showCopyTip: Boolean,
     onCopy: () -> Unit
@@ -338,69 +305,20 @@ private fun DisplayArea(
                 .fillMaxSize()
                 .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp)
         ) {
-            val text = tfv.text
-            val lineCount = tfv.text.count { it == '\n' } + 1
-            val braceHeightDp = with(LocalDensity.current) { (42.sp.toPx() * lineCount).toDp() }
+            // 按换行切成多行：每行是 [起, 止) 下标
+            val items = editor.root.items
+            val breaks = items.indices.filter { (items[it] as? Atom)?.show == "\n" }
+            val lines = (listOf(-1) + breaks).zip(breaks + items.size).map { (a, b) -> a + 1 to b }
+            var linesHeight by remember { mutableStateOf(0) }
 
-            Row(Modifier.weight(1f).fillMaxWidth()) {
-                if (lineCount > 1) {
-                    // 宽度固定不变，只有高度随行数拉伸，避免"越按越胖/越按越变形"
-                    Canvas(
-                        Modifier
-                            .width(20.dp)
-                            .height(braceHeightDp)
-                    ) {
-                        drawBrace(TextLight)
-                    }
+            Row(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                if (lines.size > 1) {
+                    val h = with(LocalDensity.current) { linesHeight.toDp() }
+                    Canvas(Modifier.width(20.dp).height(h)) { drawBrace(TextLight) }
                     Spacer(Modifier.width(4.dp))
                 }
-                Box(Modifier.weight(1f).fillMaxHeight()) {
-                    val lineHeightPx = with(LocalDensity.current) { 42.sp.toPx() }
-                    // 光标闪烁
-                    var cursorOn by remember { mutableStateOf(true) }
-                    LaunchedEffect(Unit) {
-                        while (true) {
-                            delay(500)
-                            cursorOn = !cursorOn
-                        }
-                    }
-                    val sel = tfv.selection.start
-                    // 点击定位：点击第几行，光标就跳到该行行尾
-                    Column(
-                        Modifier
-                            .fillMaxSize()
-                            .pointerInput(text) {
-                                detectTapGestures { pos ->
-                                    val line = (pos.y / lineHeightPx).toInt().coerceAtLeast(0)
-                                    val ls = lineStartOf(text, line)
-                                    val le = text.indexOf('\n', ls).let { if (it < 0) text.length else it }
-                                    onValueChange(tfv.copy(selection = TextRange(le)))
-                                }
-                            }
-                    ) {
-                        val lines = if (text.isEmpty()) listOf("") else text.split("\n")
-                        lines.forEachIndexed { i, line ->
-                            val ls = lineStartOf(text, i)
-                            val le = ls + line.length
-                            val hasCursor = sel in ls..le
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (hasCursor) {
-                                    val prefix = text.substring(ls, minOf(sel, le))
-                                    val suffix = text.substring(minOf(sel, le), le)
-                                    if (prefix.isNotEmpty()) Text(prefix, color = TextLight, fontSize = 32.sp, lineHeight = 42.sp)
-                                    Box(
-                                        Modifier
-                                            .width(2.dp)
-                                            .height(30.dp)
-                                            .background(if (cursorOn) Yellow else Color.Transparent)
-                                    )
-                                    if (suffix.isNotEmpty()) Text(suffix, color = TextLight, fontSize = 32.sp, lineHeight = 42.sp)
-                                } else {
-                                    Text(line, color = TextLight, fontSize = 32.sp, lineHeight = 42.sp)
-                                }
-                            }
-                        }
-                    }
+                Column(Modifier.weight(1f).onSizeChanged { linesHeight = it.height }) {
+                    lines.forEach { (from, to) -> MathLine(editor, from, to, version, onTap) }
                 }
             }
             if (result.isNotEmpty()) {
@@ -413,7 +331,7 @@ private fun DisplayArea(
                 )
             }
         }
-        if (tfv.text.isNotEmpty()) {
+        if (!editor.isEmpty()) {
             IconButton(
                 onClick = onCopy,
                 modifier = Modifier
@@ -424,7 +342,7 @@ private fun DisplayArea(
                 TopIcon("copy", Yellow)
             }
         }
-        if (showCopyTip && tfv.text.isNotEmpty()) {
+        if (showCopyTip && !editor.isEmpty()) {
             Column(
                 Modifier
                     .align(Alignment.TopEnd)
@@ -435,7 +353,7 @@ private fun DisplayArea(
             ) {
                 Text("已复制", color = Color(0xFF999999), fontSize = 11.sp)
                 Text(
-                    tfv.text,
+                    editor.plainText(),
                     color = Color(0xFF222222),
                     fontSize = 13.sp,
                     maxLines = 2,
@@ -754,17 +672,6 @@ private fun NavCanvasIcon(type: String, color: Color) {
 }
 
 // ================= 工具 =================
-
-private fun lineStartOf(text: String, line: Int): Int {
-    if (line <= 0) return 0
-    var idx = 0
-    var cur = 0
-    while (cur < line && idx < text.length) {
-        if (text[idx] == '\n') cur++
-        idx++
-    }
-    return idx
-}
 
 private fun vibrateDevice(context: Context) {
     try {

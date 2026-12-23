@@ -1,0 +1,245 @@
+package com.example.p192097
+
+/** 公式编辑器的数据模型：一行内容是 Seq，里面是普通符号或带占位框的结构 */
+internal enum class Kind(val slots: Int, val first: Int = 0) {
+    LOG(2), POW(2), ROOT(2, 1), FRAC(2), ABS(1), LN(1), LG(1), LOG2(1), FACT(1), FACT2(1),
+    DERIV(1), INT(1), DEFINT(3), SUM(3), PROD(3), LIM(3), MATRIX(2), PERM(2), COMB(2)
+}
+
+internal sealed class Node
+
+/** show：屏幕上显示的字符；code：交给求值器的内容 */
+internal class Atom(val show: String, val code: String = show) : Node()
+
+internal class Struct(val kind: Kind) : Node() {
+    lateinit var parent: Seq
+    val slots: List<Seq> = List(kind.slots) { Seq(this) }
+    fun isEmpty() = slots.all { it.items.isEmpty() }
+}
+
+internal class Seq(val owner: Struct? = null) {
+    val items = mutableListOf<Node>()
+}
+
+internal class Editor {
+    val root = Seq()
+    var seq: Seq = root
+        private set
+    var index = 0
+        private set
+
+    fun isEmpty() = root.items.isEmpty()
+
+    fun moveTo(s: Seq, i: Int) {
+        seq = s
+        index = i.coerceIn(0, s.items.size)
+    }
+
+    fun clear() {
+        root.items.clear()
+        moveTo(root, 0)
+    }
+
+    private fun add(n: Node) {
+        if (n is Struct) n.parent = seq
+        seq.items.add(index, n)
+        index++
+    }
+
+    fun insertAtom(show: String, code: String = show) = add(Atom(show, code))
+
+    /** 按键文字：函数名和左括号拆开，例如 "sin(" */
+    fun insertKey(text: String) {
+        if (text.length > 1 && text.endsWith("(")) {
+            val name = text.dropLast(1)
+            val show = if (name.startsWith("a") && name.length == 4) "arc" + name.drop(1) else name
+            insertAtom(show, name)
+            insertAtom("(")
+        } else if (text == "π" || text == "e") {
+            insertAtom(text, "($text)")
+        } else {
+            insertAtom(if (text == ".") "." else text, text)
+        }
+    }
+
+    fun insertStruct(kind: Kind) {
+        val s = Struct(kind)
+        // 指数：把光标前面的数或变量当作底数
+        var grabbed = false
+        if (kind == Kind.POW && index > 0) {
+            var from = index
+            while (from > 0 && isDigit(seq.items[from - 1])) from--
+            if (from == index && (seq.items[index - 1] as? Atom)?.show == ")") {
+                // 整个括号一起作底数
+                var depth = 0
+                for (j in index - 1 downTo 0) {
+                    val show = (seq.items[j] as? Atom)?.show
+                    if (show == ")") depth++
+                    if (show == "(" && --depth == 0) { from = j; break }
+                }
+            }
+            if (from == index) {
+                val p = seq.items[index - 1]
+                if (p is Struct || (p is Atom && p.show.length == 1 && p.show[0].isLetter())) from = index - 1
+            }
+            if (from < index) {
+                val part = seq.items.subList(from, index)
+                part.forEach { if (it is Struct) it.parent = s.slots[0] }
+                s.slots[0].items.addAll(part)
+                part.clear()
+                index = from
+                grabbed = true
+            }
+        }
+        add(s)
+        moveTo(s.slots[if (grabbed) 1 else kind.first], 0)
+    }
+
+    private fun isDigit(n: Node) = n is Atom && n.show.length == 1 && (n.show[0].isDigit() || n.show == ".")
+
+    fun newLine() {
+        // 换行只出现在最外层
+        while (seq.owner != null) {
+            val o = seq.owner!!
+            moveTo(o.parent, o.parent.items.indexOf(o) + 1)
+        }
+        insertAtom("\n")
+    }
+
+    private fun positions(s: Seq, out: MutableList<Pair<Seq, Int>>) {
+        for (i in 0..s.items.size) {
+            out.add(s to i)
+            (s.items.getOrNull(i) as? Struct)?.slots?.forEach { positions(it, out) }
+        }
+    }
+
+    fun move(d: Int) {
+        val all = mutableListOf<Pair<Seq, Int>>()
+        positions(root, all)
+        val cur = all.indexOfFirst { it.first === seq && it.second == index }
+        val (s, i) = all[(cur + d).coerceIn(0, all.size - 1)]
+        moveTo(s, i)
+    }
+
+    fun backspace() {
+        if (index > 0) {
+            val p = seq.items[index - 1]
+            if (p is Struct && !p.isEmpty()) {
+                val last = p.slots.last()
+                moveTo(last, last.items.size)
+            } else {
+                seq.items.removeAt(index - 1)
+                index--
+            }
+            return
+        }
+        val o = seq.owner ?: return
+        if (o.isEmpty()) {
+            val at = o.parent.items.indexOf(o)
+            o.parent.items.removeAt(at)
+            moveTo(o.parent, at)
+        } else {
+            move(-1)
+        }
+    }
+
+    /** 模板文字：[a/b] 是分数，²/ˣ 是指数，logₐ 是对数 */
+    fun insertTemplate(t: String) {
+        var i = 0
+        while (i < t.length) {
+            val c = t[i]
+            when {
+                c == '[' -> {
+                    val slash = t.indexOf('/', i)
+                    val end = t.indexOf(']', i)
+                    insertStruct(Kind.FRAC)
+                    val f = seq.owner!!
+                    insertTemplate(t.substring(i + 1, slash))
+                    moveTo(f.slots[1], 0)
+                    insertTemplate(t.substring(slash + 1, end))
+                    leave(f)
+                    i = end
+                }
+                c == '²' || c == 'ˣ' -> {
+                    insertStruct(Kind.POW)
+                    val s = seq.owner!!
+                    insertKey(if (c == '²') "2" else "x")
+                    leave(s)
+                }
+                t.startsWith("logₐ", i) -> {
+                    insertStruct(Kind.LOG)
+                    val l = seq.owner!!
+                    insertKey("a")
+                    moveTo(l.slots[1], 0)
+                    insertKey(t[i + 4].toString())
+                    leave(l)
+                    i += 4
+                }
+                else -> insertKey(c.toString())
+            }
+            i++
+        }
+    }
+
+    private fun leave(s: Struct) = moveTo(s.parent, s.parent.items.indexOf(s) + 1)
+
+    fun expression(): String = code(root)
+
+    private fun code(s: Seq): String = s.items.joinToString("") {
+        when (it) {
+            is Atom -> it.code
+            is Struct -> code(it)
+        }
+    }
+
+    private fun code(s: Struct): String {
+        val v = s.slots.map { code(it) }
+        fun one(f: (String) -> String) = if (v[0].isEmpty()) "?" else f(v[0])
+        return when (s.kind) {
+            Kind.LOG -> if (v[1].isEmpty()) "?" else if (v[0].isEmpty()) "lg((${v[1]}))" else "log((${v[1]}),(${v[0]}))"
+            Kind.POW -> if (v.any { it.isEmpty() }) "?" else "((${v[0]})^(${v[1]}))"
+            Kind.ROOT -> if (v[1].isEmpty()) "?" else if (v[0].isEmpty()) "sqrt((${v[1]}))" else "((${v[1]})^(1/(${v[0]})))"
+            Kind.FRAC -> if (v.any { it.isEmpty() }) "?" else "((${v[0]})/(${v[1]}))"
+            Kind.ABS -> one { "abs(($it))" }
+            Kind.LN -> one { "ln(($it))" }
+            Kind.LG -> one { "lg(($it))" }
+            Kind.LOG2 -> one { "log(($it),2)" }
+            Kind.FACT -> one { "(($it)!)" }
+            Kind.FACT2 -> one { "(($it)!!)" }
+            else -> "?"
+        }
+    }
+
+    /** 复制用的可读文本 */
+    fun plainText(): String = plain(root)
+
+    private fun plain(s: Seq): String = s.items.joinToString("") { n ->
+        when (n) {
+            is Atom -> n.show
+            is Struct -> {
+                val v = n.slots.map { plain(it) }
+                when (n.kind) {
+                    Kind.LOG -> "log_(${v[0]})(${v[1]})"
+                    Kind.POW -> "(${v[0]})^(${v[1]})"
+                    Kind.ROOT -> if (v[0].isEmpty()) "√(${v[1]})" else "${v[0]}√(${v[1]})"
+                    Kind.FRAC -> "(${v[0]})/(${v[1]})"
+                    Kind.ABS -> "|${v[0]}|"
+                    Kind.LN -> "ln(${v[0]})"
+                    Kind.LG -> "lg(${v[0]})"
+                    Kind.LOG2 -> "log2(${v[0]})"
+                    Kind.FACT -> "(${v[0]})!"
+                    Kind.FACT2 -> "(${v[0]})!!"
+                    Kind.DERIV -> "(${v[0]})′"
+                    Kind.INT -> "∫(${v[0]})"
+                    Kind.DEFINT -> "∫[${v[0]},${v[1]}](${v[2]})"
+                    Kind.SUM -> "Σ[${v[0]},${v[1]}](${v[2]})"
+                    Kind.PROD -> "Π[${v[0]},${v[1]}](${v[2]})"
+                    Kind.LIM -> "lim[${v[0]}→${v[1]}](${v[2]})"
+                    Kind.MATRIX -> "[${v[0]};${v[1]}]"
+                    Kind.PERM -> "A(${v[0]},${v[1]})"
+                    Kind.COMB -> "C(${v[0]},${v[1]})"
+                }
+            }
+        }
+    }
+}
