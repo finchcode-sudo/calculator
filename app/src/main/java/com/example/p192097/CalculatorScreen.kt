@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
@@ -133,6 +134,7 @@ fun CalculatorScreen() {
     var result by remember { mutableStateOf("") }
     var copied by remember { mutableStateOf("") }
     var solution by remember { mutableStateOf(emptyList<String>()) }
+    var steps by remember { mutableStateOf(emptyList<String>()) }
     var stats by remember { mutableStateOf(false) }
     var tutorial by remember { mutableStateOf(false) }
     var units by remember { mutableStateOf(false) }
@@ -211,6 +213,15 @@ fun CalculatorScreen() {
             area = Triple(body, a to b, "y=$text")
         }
     }
+    fun showSteps() {
+        val expr = SymPy.expression(editor) ?: return
+        steps = listOf(BUSY)
+        val asked = version
+        scope.launch {
+            val answer = Cas.steps(context, expr)
+            if (asked == version) steps = answer.split("\n")
+        }
+    }
     LaunchedEffect(showCopyTip) {
         if (showCopyTip) { delay(1800); showCopyTip = false }
     }
@@ -223,6 +234,7 @@ fun CalculatorScreen() {
         vibrate()
         editor.block()
         solution = emptyList()
+        steps = emptyList()
         version++
     }
 
@@ -314,6 +326,9 @@ fun CalculatorScreen() {
                     },
                     copied = copied,
                     solution = solution,
+                    steps = steps,
+                    hasMatrix = remember(version) { SymPy.expression(editor)?.contains("Matrix(") == true },
+                    onSteps = { showSteps() },
                     onGraph = { withSides { graph = it } },
                     onSolve = { solveEquation() },
                     onArea = { showArea() }
@@ -436,6 +451,9 @@ private fun DisplayArea(
     onCopy: () -> Unit,
     copied: String,
     solution: List<String>,
+    steps: List<String>,
+    hasMatrix: Boolean,
+    onSteps: () -> Unit,
     onGraph: () -> Unit,
     onSolve: () -> Unit,
     onArea: () -> Unit
@@ -493,6 +511,15 @@ private fun DisplayArea(
                             modifier = Modifier.weight(1f)
                         )
                         IconButton(onClick = onCopy) { TopIcon("copy", Yellow) }
+                    }
+                }
+                if (hasMatrix && result.isNotEmpty()) {
+                    Box(Modifier.padding(top = 14.dp)) { Pill("计算步骤", Color(0xFF26D07C), onSteps) }
+                    // 矩阵的行不能折行，整块一起左右滑
+                    Column(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                        steps.forEach {
+                            Text(mathText(it), color = TextSoft, fontSize = 18.sp, fontFamily = FontFamily.Serif, softWrap = false, modifier = Modifier.padding(top = 8.dp))
+                        }
                     }
                 }
             }

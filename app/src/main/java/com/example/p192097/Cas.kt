@@ -33,6 +33,14 @@ internal object Cas {
         }
     }
 
+    suspend fun steps(context: Context, expr: String): String = withContext(dispatcher) {
+        try {
+            module(context).callAttr("steps", expr).toString()
+        } catch (_: Throwable) {
+            "暂时写不出过程"
+        }
+    }
+
     suspend fun solveSystem(context: Context, sides: List<String>): String = withContext(dispatcher) {
         try {
             module(context).callAttr("solve_system", *sides.toTypedArray()).toString()

@@ -119,6 +119,194 @@ def _matrix(expr):
         return ""
 
 
+def _s(x):
+    return _text(simplify(x))
+
+
+def _p(x):
+    """算式里的一项：负数和多项式加括号"""
+    t = _s(x)
+    return "(" + t + ")" if t.startswith("−") or " " in t else t
+
+
+def _show(m):
+    return ["[ " + "  ".join(_s(x) for x in m.row(i)) + " ]" for i in range(m.rows)]
+
+
+def _mul_steps(a, b, c, out):
+    out.append("矩阵乘法：左边的行 × 右边的列")
+    for i in range(c.rows):
+        for j in range(c.cols):
+            terms = " + ".join(_p(a[i, k]) + "×" + _p(b[k, j]) for k in range(a.cols))
+            out.append(f"第{i + 1}行×第{j + 1}列 = {terms} = {_s(c[i, j])}")
+
+
+def _each(c, term, out):
+    for i in range(c.rows):
+        for j in range(c.cols):
+            out.append(f"({i + 1},{j + 1})：{term(i, j)} = {_s(c[i, j])}")
+
+
+def _eliminate(m, n, full, out):
+    """化成上三角（full 时化成单位阵），返回化好的矩阵和行交换次数"""
+    m = m.as_mutable()
+    swaps = 0
+    for k in range(n):
+        pivot = next((i for i in range(k, m.rows) if simplify(m[i, k]) != 0), None)
+        if pivot is None:
+            out.append(f"第{k + 1}列没有非零主元")
+            return None, swaps
+        ops = []
+        if pivot != k:
+            m.row_swap(k, pivot)
+            swaps += 1
+            ops.append(f"交换第{k + 1}、{pivot + 1}行")
+        if full and simplify(m[k, k]) != 1:
+            d = m[k, k]
+            for j in range(m.cols):
+                m[k, j] = simplify(m[k, j] / d)
+            ops.append(f"第{k + 1}行 ÷ {_p(d)}")
+        for i in range(0 if full else k + 1, m.rows):
+            f = simplify(m[i, k] / m[k, k])
+            if i == k or f == 0:
+                continue
+            for j in range(m.cols):
+                m[i, j] = simplify(m[i, j] - f * m[k, j])
+            sign, g = ("+", -f) if f.could_extract_minus_sign() else ("−", f)
+            ops.append(f"第{i + 1}行 {sign} {_p(g)}×第{k + 1}行")
+        if ops:
+            out.append("；".join(ops))
+            if full:
+                out.extend("[ " + "  ".join(_s(x) for x in m[i, :n]) + " | "
+                           + "  ".join(_s(x) for x in m[i, n:]) + " ]" for i in range(m.rows))
+            else:
+                out.extend(_show(m))
+    return m, swaps
+
+
+def _det_steps(a, out):
+    n = a.rows
+    if a.cols != n:
+        raise ShapeError()
+    v = simplify(a.det())
+    if n == 2:
+        out.append("二阶行列式：ad − bc")
+        out.append(f"{_p(a[0, 0])}×{_p(a[1, 1])} − {_p(a[0, 1])}×{_p(a[1, 0])} = {_s(v)}")
+    elif n > 2:
+        out.append(f"{n}阶行列式：消元化成上三角")
+        m, swaps = _eliminate(a, n, False, out)
+        if m is not None:
+            diag = "×".join(_p(m[i, i]) for i in range(n))
+            if swaps:
+                out.append(f"换行{swaps}次，乘 (−1)^{swaps}")
+            out.append(f"行列式 = {'−' if swaps % 2 else ''}对角线乘积 {diag} = {_s(v)}")
+        else:
+            out.append("行列式 = 0")
+    return v
+
+
+def _inv_steps(a, out):
+    n = a.rows
+    if a.cols != n:
+        raise ShapeError()
+    if simplify(a.det()) == 0:
+        out.append("行列式 = 0，没有逆矩阵")
+        raise NonInvertibleMatrixError()
+    v = a.inv().applyfunc(simplify)
+    if n == 2:
+        d = simplify(a.det())
+        out.append("二阶逆矩阵：[d −b；−c a] ÷ (ad − bc)")
+        out.append(f"ad − bc = {_p(a[0, 0])}×{_p(a[1, 1])} − {_p(a[0, 1])}×{_p(a[1, 0])} = {_s(d)}")
+        out.append(f"[d −b；−c a] ÷ {_p(d)} =")
+    else:
+        out.append("逆矩阵：[A | E] 做行变换化成 [E | 逆]")
+        _eliminate(a.row_join(Matrix.eye(n)), n, True, out)
+        out.append("右半部分就是逆矩阵：")
+    out.extend(_show(v))
+    return v
+
+
+def _apply(op, a, b, out):
+    am, bm = isinstance(a, MatrixBase), isinstance(b, MatrixBase)
+    if op in (ast.Mult, ast.MatMult):
+        if _vectors(a, b):
+            if op is ast.Mult:
+                v = a.dot(b)
+                terms = " + ".join(_p(x) + "×" + _p(y) for x, y in zip(a, b))
+                out.append(f"点积：{terms} = {_s(v)}")
+                return v
+            v = _cross(a, b)
+            if len(a) == 3:
+                out.append("叉积：")
+                for i, (j, k) in enumerate(((1, 2), (2, 0), (0, 1))):
+                    out.append(f"第{i + 1}个 = {_p(a[j])}×{_p(b[k])} − {_p(a[k])}×{_p(b[j])} = {_s(v[i])}")
+                return v
+            if len(a) == 2:
+                out.append(f"叉积：{_p(a[0])}×{_p(b[1])} − {_p(a[1])}×{_p(b[0])} = {_s(v)}")
+                return v
+        v = a * b
+        if am and bm:
+            _mul_steps(a, b, v, out)
+        elif am or bm:
+            m, k = (a, b) if am else (b, a)
+            out.append("数乘：每个元素乘 " + _s(k))
+            _each(v, lambda i, j: _p(k) + "×" + _p(m[i, j]), out)
+        return v
+    if op in (ast.Add, ast.Sub):
+        v = a + b if op is ast.Add else a - b
+        if am and bm:
+            sign = "+" if op is ast.Add else "−"
+            out.append("对应位置相加" if op is ast.Add else "对应位置相减")
+            _each(v, lambda i, j: f"{_p(a[i, j])} {sign} {_p(b[i, j])}", out)
+        return v
+    if op is ast.Div:
+        return a / b
+    if op is ast.Pow:
+        if am and b == -1:
+            return _inv_steps(a, out)
+        if am and b.is_integer and 2 <= b <= 5:
+            v = a
+            for n in range(2, int(b) + 1):
+                out.append(f"算 {n} 次方")
+                c = v * a
+                _mul_steps(v, a, c, out)
+                v = c
+            return v
+        return a ** b
+    raise ValueError(op)
+
+
+def _walk(node, out):
+    if isinstance(node, ast.BinOp):
+        a = _walk(node.left, out)
+        b = _walk(node.right, out)
+        return _apply(type(node.op), a, b, out)
+    if isinstance(node, ast.UnaryOp):
+        v = _walk(node.operand, out)
+        return -v if isinstance(node.op, ast.USub) else v
+    if isinstance(node, ast.Call) and node.func.id != "Matrix":
+        args = [_walk(x, out) for x in node.args]
+        if node.func.id == "Abs" and isinstance(args[0], MatrixBase):
+            return _det_steps(args[0], out)
+        return globals()[node.func.id](*args)
+    return eval(compile(ast.Expression(node), "<steps>", "eval"))
+
+
+def steps(expr):
+    """矩阵运算的过程，一行一步"""
+    out = []
+    try:
+        _walk(ast.parse(expr, mode="eval").body, out)
+    except ShapeError:
+        out.append("矩阵维数不匹配")
+    except NonInvertibleMatrixError:
+        if not out:
+            out.append("矩阵不可逆")
+    except Exception:
+        out.append("这一步写不出过程")
+    return "\n".join(out) or "没有需要计算的步骤"
+
+
 def POLAR(r, t):
     """极坐标 r∠t 换成 a+bi"""
     return r * cos(t) + r * sin(t) * I
