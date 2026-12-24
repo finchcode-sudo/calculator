@@ -36,6 +36,9 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
@@ -62,8 +65,17 @@ internal fun GraphView(
     var scale by remember { mutableStateOf(0f) } // 每单位像素
     var origin by remember { mutableStateOf(Offset.Zero) } // 原点相对中心的偏移
     var visible by remember { mutableStateOf(true) }
-    // (8)/(x) 这类多余括号去掉
-    val title = remember(label) { label.replace(Regex("\\((\\w+)\\)"), "$1") }
+    val title = remember(label) {
+        val (text, sups) = GraphMath.legend(label)
+        buildAnnotatedString {
+            append("1.  $text   (−∞ ≤ x ≤ ∞)")
+            sups.forEach {
+                addStyle(SpanStyle(fontSize = 13.sp, baselineShift = BaselineShift.Superscript), it.first + 4, it.last + 5)
+            }
+        }
+    }
+    // 圆、椭圆打开时自动缩放到合适大小
+    val bounds = remember(left, right) { if (explicit == null && f != null) GraphMath.closedBounds(f) else null }
     Column(
         Modifier
             .fillMaxSize()
@@ -105,13 +117,27 @@ internal fun GraphView(
                     }
                 }
         ) {
-            if (scale == 0f) scale = size.width / 24f
+            if (scale == 0f) {
+                if (bounds != null) {
+                    val w = ((bounds.right - bounds.left) * 1.25).toFloat()
+                    val h = ((bounds.top - bounds.bottom) * 1.25).toFloat()
+                    val fit = minOf(size.width / w, size.height / h).coerceIn(2f, 5000f)
+                    scale = fit
+                    origin = Offset(
+                        (-(bounds.left + bounds.right) / 2 * fit).toFloat(),
+                        ((bounds.bottom + bounds.top) / 2 * fit).toFloat()
+                    )
+                } else {
+                    scale = size.width / 24f
+                }
+            }
             val s = if (scale == 0f) size.width / 24f else scale
             val o = center + origin
             drawAxes(s, o, grid, axis)
             if (visible) {
                 if (explicit != null && shade != null) drawArea(s, o, explicit, shade)
                 if (explicit != null) drawExplicit(s, o, explicit) else if (f != null) drawImplicit(s, o, f)
+                if (f != null) drawMarks(s, o, f)
             }
         }
         Row(
@@ -132,7 +158,7 @@ internal fun GraphView(
             }
             Spacer(Modifier.width(12.dp))
             Text(
-                "1.  " + title + if (explicit != null) "   (−∞ < x < ∞)" else "",
+                title,
                 color = CurveRed,
                 fontSize = 20.sp,
                 fontFamily = FontFamily.Serif
@@ -153,7 +179,8 @@ private fun DrawScope.drawAxes(s: Float, o: Offset, grid: androidx.compose.ui.gr
         textSize = 11.sp.toPx()
         isAntiAlias = true
     }
-    fun label(v: Float) = if (abs(v - v.toLong()) < 1e-4f) v.toLong().toString() else "%.3g".format(v)
+    // 0.2 不写成 0.200
+    fun label(v: Float) = java.math.BigDecimal(v.toDouble()).round(java.math.MathContext(4)).stripTrailingZeros().toPlainString()
     val dash = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))
     var i = ceil(-o.x / s / step).toInt()
     while (i * step * s + o.x <= size.width) {
@@ -184,6 +211,20 @@ private fun DrawScope.drawAxes(s: Float, o: Offset, grid: androidx.compose.ui.gr
     canvas.drawText("x", size.width - 16.dp.toPx(), o.y + 24.dp.toPx(), paint)
     canvas.drawText("y", o.x - 18.dp.toPx(), 18.dp.toPx(), paint)
 }
+
+/** 曲线和坐标轴的交点、原点标成橙色圆点 */
+private fun DrawScope.drawMarks(s: Float, o: Offset, f: (Double, Double) -> Double) {
+    val r = 4.dp.toPx()
+    drawCircle(MarkOrange, r, o)
+    GraphMath.roots((-o.x / s).toDouble(), ((size.width - o.x) / s).toDouble()) { f(it, 0.0) }.forEach {
+        drawCircle(MarkOrange, r, Offset((o.x + it * s).toFloat(), o.y))
+    }
+    GraphMath.roots(((o.y - size.height) / s).toDouble(), (o.y / s).toDouble()) { f(0.0, it) }.forEach {
+        drawCircle(MarkOrange, r, Offset(o.x, (o.y - it * s).toFloat()))
+    }
+}
+
+private val MarkOrange = Color(0xFFFF9F1C)
 
 private fun DrawScope.drawExplicit(s: Float, o: Offset, f: (Double, Double) -> Double) {
     var last: Offset? = null
