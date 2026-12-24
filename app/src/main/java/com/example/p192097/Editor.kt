@@ -220,6 +220,10 @@ internal class Editor {
             moveTo(root, 0)
             return
         }
+        // 当前行还没填：回车不动，免得光标跑掉、空行越加越多
+        if ((index == 0 || isBreak(root.items[index - 1])) &&
+            (index == root.items.size || isBreak(root.items[index]))
+        ) return
         // 下一行本来就是空的：直接下去，不再多加一行
         val next = root.items.getOrNull(index)
         val after = root.items.getOrNull(index + 1)
