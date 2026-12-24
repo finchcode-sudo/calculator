@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -198,7 +197,7 @@ private fun StructView(ed: Editor, s: Struct, fs: Int, version: Int, onTap: (Seq
         }
         Kind.LOG -> Row(verticalAlignment = mid) {
             Sym("log", fs, italic = true)
-            Box(Modifier.offset(y = (fs * 0.4f).dp)) { slot(0, small) }
+            Box(Modifier.padding(top = (fs * 0.8f).dp)) { slot(0, small) }
             parens(1)
         }
         Kind.POW -> Row(verticalAlignment = Alignment.Bottom) {
@@ -236,7 +235,7 @@ private fun StructView(ed: Editor, s: Struct, fs: Int, version: Int, onTap: (Seq
         Kind.LN -> Row(verticalAlignment = mid) { Sym("ln", fs, italic = true); parens(0) }
         Kind.LG, Kind.LOG2 -> Row(verticalAlignment = mid) {
             Sym("log", fs, italic = true)
-            Box(Modifier.offset(y = (fs * 0.4f).dp)) { Sym(if (s.kind == Kind.LG) "10" else "2", small) }
+            Box(Modifier.padding(top = (fs * 0.8f).dp)) { Sym(if (s.kind == Kind.LG) "10" else "2", small) }
             parens(0)
         }
         Kind.FACT, Kind.FACT2 -> Row(verticalAlignment = mid) {
