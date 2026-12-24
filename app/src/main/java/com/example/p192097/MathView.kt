@@ -1,12 +1,15 @@
 package com.example.p192097
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -38,35 +42,43 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
-/** 一行公式（最外层 Seq 的 from..to），超宽自动换行 */
-@OptIn(ExperimentalLayoutApi::class)
+/** 一行公式（最外层 Seq 的 from..to），超宽时左右滑动 */
 @Composable
 internal fun MathLine(ed: Editor, from: Int, to: Int, version: Int, onTap: (Seq, Int) -> Unit) {
-    FlowRow(
+    Box(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 50.dp)
             .pointerInput(version, from, to) { detectTapGestures { onTap(ed.root, to) } }
     ) {
-        val mid = Modifier.align(Alignment.CenterVertically)
-        for (i in from until to) {
-            if (ed.seq === ed.root && ed.index == i) Box(mid) { Caret(32) }
-            Box(mid.padding(vertical = 4.dp)) { NodeView(ed, ed.root, i, 32, version, onTap) }
+        Row(Modifier.horizontalScroll(rememberScrollState())) {
+            val mid = Modifier.align(Alignment.CenterVertically)
+            for (i in from until to) {
+                if (ed.seq === ed.root && ed.index == i) Box(mid) { Caret(32, version) }
+                Box(mid.padding(vertical = 4.dp)) { NodeView(ed, ed.root, i, 32, version, onTap) }
+            }
+            if (ed.seq === ed.root && ed.index == to) Box(mid) { Caret(32, version) }
         }
-        if (ed.seq === ed.root && ed.index == to) Box(mid) { Caret(32) }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Caret(fs: Int) {
+private fun Caret(fs: Int, version: Int) {
     var on by remember { mutableStateOf(true) }
+    val requester = remember { BringIntoViewRequester() }
     LaunchedEffect(Unit) {
         while (true) {
             delay(500)
             on = !on
         }
     }
-    Box(Modifier.size(2.dp, (fs * 0.95f).dp).background(if (on) Yellow else Color.Transparent))
+    // 光标移出屏幕时自动滚过去
+    LaunchedEffect(version) {
+        withFrameNanos { }
+        requester.bringIntoView()
+    }
+    Box(Modifier.bringIntoViewRequester(requester).size(2.dp, (fs * 0.95f).dp).background(if (on) Yellow else Color.Transparent))
 }
 
 @Composable
@@ -109,10 +121,10 @@ private fun SeqView(ed: Editor, seq: Seq, fs: Int, version: Int, onTap: (Seq, In
     } else {
         Row(verticalAlignment = Alignment.CenterVertically) {
             for (i in seq.items.indices) {
-                if (focused && ed.index == i) Caret(fs)
+                if (focused && ed.index == i) Caret(fs, version)
                 NodeView(ed, seq, i, fs, version, onTap)
             }
-            if (focused && ed.index == seq.items.size) Caret(fs)
+            if (focused && ed.index == seq.items.size) Caret(fs, version)
         }
     }
 }
