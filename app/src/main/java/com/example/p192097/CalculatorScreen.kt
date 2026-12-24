@@ -62,7 +62,13 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.BaselineShift
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -118,6 +124,7 @@ fun CalculatorScreen() {
     var stats by remember { mutableStateOf(false) }
     var tutorial by remember { mutableStateOf(false) }
     var units by remember { mutableStateOf(false) }
+    var keyboardHidden by rememberSaveable { mutableStateOf(false) }
     var graph by remember { mutableStateOf<Pair<String, String>?>(null) }
     var area by remember { mutableStateOf<Triple<String, Pair<Double, Double>, String>?>(null) } // 被积式、区间、标题
 
@@ -309,10 +316,13 @@ fun CalculatorScreen() {
                     onEnter = { edit { newLine() } },
                     onLeft = { edit { move(-1) } },
                     onRight = { edit { move(1) } },
-                    onBack = { edit { backspace() } }
+                    onBack = { edit { backspace() } },
+                    keyboardHidden = keyboardHidden,
+                    onToggleKeyboard = { keyboardHidden = !keyboardHidden }
                 )
                 KeyboardArea(
-                    modifier = Modifier.height(keyboardHeight),
+                    // 收起时高度归零而不是移除，键盘停在哪一页不丢
+                    modifier = Modifier.height(if (keyboardHidden) 0.dp else keyboardHeight).clipToBounds(),
                     onKey = { onKey(it) }
                 )
             }
@@ -431,7 +441,7 @@ private fun DisplayArea(
                         Pill("求解方程", Color(0xFFFF6BF0), onSolve)
                     }
                     solution.forEach {
-                        Text(it, color = TextSoft, fontSize = 20.sp, fontFamily = FontFamily.Serif, modifier = Modifier.padding(top = 8.dp))
+                        Text(mathText(it), color = TextSoft, fontSize = 20.sp, fontFamily = FontFamily.Serif, modifier = Modifier.padding(top = 8.dp))
                     }
                 }
                 if (editor.definite() != null) {
@@ -440,7 +450,7 @@ private fun DisplayArea(
                 if (result.isNotEmpty()) {
                     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.Top) {
                         Text(
-                            "=$result",
+                            mathText("=$result"),
                             color = TextSoft,
                             fontSize = 28.sp,
                             lineHeight = 33.sp,
@@ -507,7 +517,9 @@ private fun BottomBar(
     onEnter: () -> Unit,
     onLeft: () -> Unit,
     onRight: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    keyboardHidden: Boolean,
+    onToggleKeyboard: () -> Unit
 ) {
     Row(
         Modifier.fillMaxWidth().height(55.dp).background(BgKey),
@@ -522,6 +534,17 @@ private fun BottomBar(
                 contentAlignment = Alignment.Center
             ) {
                 TopIcon(icon, TextLight, size = 26.dp)
+            }
+        }
+        // 收起 / 展开键盘
+        Box(Modifier.weight(1f).fillMaxHeight().clickable { onToggleKeyboard() }, contentAlignment = Alignment.Center) {
+            val ink = TextLight
+            Canvas(Modifier.size(26.dp)) {
+                val w = 2.dp.toPx()
+                val edge = if (keyboardHidden) 0.62f else 0.38f
+                val tip = Offset(size.width / 2, size.height * (1f - edge))
+                drawLine(ink, Offset(size.width * 0.2f, size.height * edge), tip, w, StrokeCap.Round)
+                drawLine(ink, tip, Offset(size.width * 0.8f, size.height * edge), w, StrokeCap.Round)
             }
         }
     }
@@ -827,4 +850,15 @@ private fun resultOf(expr: String): String = try {
     Evaluator.evaluate(expr)?.let { Evaluator.format(it, ", ") } ?: ""
 } catch (e: Evaluator.TooBig) {
     TOO_BIG
+}
+
+/** 结果里的 ^ 指数排成上标 */
+private fun mathText(raw: String): AnnotatedString {
+    val (text, sups) = GraphMath.superscripts(raw)
+    return buildAnnotatedString {
+        append(text)
+        sups.forEach {
+            addStyle(SpanStyle(fontSize = 0.65.em, baselineShift = BaselineShift.Superscript), it.first, it.last + 1)
+        }
+    }
 }

@@ -82,8 +82,10 @@ internal object GraphMath {
     }
 
     /** 图例用：去掉多余括号，返回文字和上标区间 */
-    fun legend(label: String): Pair<String, List<IntRange>> {
-        val s = label.replace(Regex("\\((\\w+)\\)"), "$1")
+    fun legend(label: String) = superscripts(label.replace(Regex("\\((\\w+)\\)"), "$1"))
+
+    /** 把 ^2、^(n+1) 换成上标：返回去掉 ^ 的文字和上标区间 */
+    fun superscripts(s: String): Pair<String, List<IntRange>> {
         val out = StringBuilder()
         val sups = ArrayList<IntRange>()
         var i = 0
@@ -93,9 +95,10 @@ internal object GraphMath {
                 continue
             }
             var j = i + 1
+            if (s[j] == '-' || s[j] == '−') j++
             val from: Int
             val to: Int
-            if (s[j] == '(') {
+            if (j < s.length && s[j] == '(') {
                 var depth = 0
                 while (j < s.length) {
                     if (s[j] == '(') depth++
