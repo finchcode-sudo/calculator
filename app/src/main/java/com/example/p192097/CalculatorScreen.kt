@@ -116,6 +116,7 @@ fun CalculatorScreen() {
     var copied by remember { mutableStateOf("") }
     var solution by remember { mutableStateOf(emptyList<String>()) }
     var stats by remember { mutableStateOf(false) }
+    var tutorial by remember { mutableStateOf(false) }
     var graph by remember { mutableStateOf<Pair<String, String>?>(null) }
     var area by remember { mutableStateOf<Triple<String, Pair<Double, Double>, String>?>(null) } // 被积式、区间、标题
 
@@ -241,7 +242,9 @@ fun CalculatorScreen() {
             ) {
                 DrawerContent { title ->
                     scope.launch { drawerState.close() }
-                    if (title != "计算") {
+                    if (title == "教程") {
+                        tutorial = true
+                    } else if (title != "计算") {
                         Toast.makeText(context, "「$title」功能开发中", Toast.LENGTH_SHORT).show()
                     }
                 }
@@ -312,6 +315,7 @@ fun CalculatorScreen() {
             }
             }
             if (stats) StatsView { stats = false }
+            if (tutorial) TutorialView { tutorial = false }
             graph?.let { (l, r) -> GraphView(l, r, editor.plainText()) { graph = null } }
             area?.let { (body, range, title) -> GraphView("y", body, title, range) { area = null } }
             // 抽屉打开时：点击空白区域（抽屉外）关闭抽屉
