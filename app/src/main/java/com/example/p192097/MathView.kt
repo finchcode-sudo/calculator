@@ -248,8 +248,9 @@ private fun StructView(ed: Editor, s: Struct, fs: Int, version: Int, onTap: (Seq
         }
         Kind.DEFINT -> Row(verticalAlignment = mid) {
             Sym("∫", fs + 24)
-            Column {
-                Box(Modifier.padding(start = 6.dp, bottom = 3.dp)) { slot(1, small - 2) }
+            // 上下限居中对齐
+            Column(horizontalAlignment = center) {
+                Box(Modifier.padding(bottom = 3.dp)) { slot(1, small - 2) }
                 slot(0, small - 2)
             }
             slot(2, fs)
