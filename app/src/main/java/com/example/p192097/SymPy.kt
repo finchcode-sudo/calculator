@@ -58,7 +58,11 @@ internal object SymPy {
         val out = ArrayList<Piece>()
         for (n in list) {
             when (n) {
-                is Struct -> out.add(Piece(struct(n, matrix), starts = true, ends = true))
+                is Struct -> {
+                    // 带正负号的系数项是加减关系，前面不能补乘号
+                    val signed = n.kind == Kind.PARAM && n.hint.length > 1
+                    out.add(Piece(struct(n, matrix), starts = !signed, ends = true))
+                }
                 is Atom ->
                     if (matrix && n.show == "×") out.add(Piece("@", starts = false, ends = false))
                     else atom(n.show, n.code, out)
@@ -175,10 +179,18 @@ internal object SymPy {
             }
             Kind.PERM -> "ff(${v(0)},${v(1)})"
             Kind.COMB -> "binomial(${v(0)},${v(1)})"
-            Kind.PARAM -> {
+            // 没填的系数框按提示字母参与求解
+            Kind.PARAM -> if (empty(0)) {
+                val name = "Symbol('${s.hint.trimStart('+', '-', '−')}')"
+                when (s.hint[0]) { '+' -> "+$name"; '-', '−' -> "-$name"; else -> name }
+            } else {
                 val inner = v(0)
                 val first = (s.slots[0].items.first() as? Atom)?.show
-                if (s.hint.length == 1 || first in listOf("+", "-", "−")) inner else "${if (s.hint[0] == '+') "+" else "-"}$inner"
+                when {
+                    s.hint.length == 1 -> inner
+                    first in listOf("+", "-", "−") || s.hint[0] == '+' -> "+$inner"
+                    else -> "-$inner"
+                }
             }
         }
     }

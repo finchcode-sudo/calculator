@@ -189,6 +189,8 @@ def solve_system(*sides):
         if any(e != 0 and not e.free_symbols for e in eqs):
             return "无解"
         names = sorted(set().union(*[e.free_symbols for e in eqs]), key=lambda s: ("xyz".find(str(s)) % 100, str(s)))
+        # 有 x、y 时其余字母当作系数，只解 x、y
+        names = [s for s in names if str(s) in ("x", "y", "z")] or names
         if not names:
             return "任意值都是解"
         sols = solve(eqs, names, dict=True)
