@@ -115,6 +115,18 @@ fun CalculatorScreen() {
     val clipboard = LocalClipboardManager.current
 
     val editor = remember { Editor() }
+    val store = remember { context.getSharedPreferences("history", android.content.Context.MODE_PRIVATE) }
+    var history by remember { mutableStateOf(History.decode(store.getString("entries", "") ?: "")) }
+    var showHistory by remember { mutableStateOf(false) }
+    fun saveHistory(list: List<Entry>) {
+        history = list
+        store.edit().putString("entries", History.encode(list)).apply()
+    }
+    fun record(answer: String) {
+        if (editor.isEmpty()) return
+        val clean = if (answer == BUSY) "" else answer
+        saveHistory(History.add(history, editor.save(), clean, System.currentTimeMillis()))
+    }
     var version by remember { mutableStateOf(0) }
     var vibrateOn by remember { mutableStateOf(true) }
     var showCopyTip by remember { mutableStateOf(false) }
@@ -168,7 +180,10 @@ fun CalculatorScreen() {
         scope.launch {
             val answer = if (system) Cas.solveSystem(context, all) else Cas.solve(context, all[0], all[1])
             // 期间改过算式就丢弃
-            if (asked == version) solution = answer.split("\n")
+            if (asked == version) {
+                solution = answer.split("\n")
+                record(answer)
+            }
         }
     }
     fun withSides(block: (Pair<String, String>) -> Unit) {
@@ -176,6 +191,7 @@ fun CalculatorScreen() {
         if ('?' in sides.first || '?' in sides.second) {
             Toast.makeText(context, "请先填写系数", Toast.LENGTH_SHORT).show()
         } else {
+            record("")
             block(sides)
         }
     }
@@ -191,6 +207,7 @@ fun CalculatorScreen() {
         if (a == null || b == null || Evaluator.compile(body) == null) {
             Toast.makeText(context, "请填好上下限和关于 x 的被积式", Toast.LENGTH_SHORT).show()
         } else {
+            record(result)
             area = Triple(body, a to b, "y=$text")
         }
     }
@@ -219,6 +236,8 @@ fun CalculatorScreen() {
             k.action == "eval" -> edit {
                 // 结果太长时只在下方显示，不回填到算式里
                 val r = resultOf(expression())
+                val answer = r.ifEmpty { result }
+                if (answer.isNotEmpty() && answer != BUSY) record(answer)
                 if (r.isEmpty()) {
                     insertEquals()
                 } else if (r.length <= 30 && r != TOO_BIG) {
@@ -274,7 +293,7 @@ fun CalculatorScreen() {
                     vibrateOn = vibrateOn,
                     onToggleVibrate = { vibrateOn = !vibrateOn },
                     onToggleTheme = { toggleTheme() },
-                    onHistory = { Toast.makeText(context, "历史记录开发中", Toast.LENGTH_SHORT).show() },
+                    onHistory = { vibrate(); showHistory = true },
                     onMath = { Toast.makeText(context, "功能开发中", Toast.LENGTH_SHORT).show() }
                 )
                 DisplayArea(
@@ -312,7 +331,7 @@ fun CalculatorScreen() {
                     }
                 }
                 BottomBar(
-                    onClear = { edit { clear() } },
+                    onClear = { record(result); edit { clear() } },
                     onEnter = { edit { newLine() } },
                     onLeft = { edit { move(-1) } },
                     onRight = { edit { move(1) } },
@@ -326,6 +345,22 @@ fun CalculatorScreen() {
                     onKey = { onKey(it) }
                 )
             }
+            }
+            if (showHistory) {
+                HistoryView(
+                    entries = history,
+                    onPick = { entry, action ->
+                        showHistory = false
+                        edit { load(entry.formula) }
+                        when (action) {
+                            HistoryAction.GRAPH -> withSides { graph = it }
+                            HistoryAction.SOLVE -> solveEquation()
+                            HistoryAction.EDIT -> {}
+                        }
+                    },
+                    onClear = { saveHistory(emptyList()) },
+                    onClose = { showHistory = false }
+                )
             }
             if (stats) StatsView { stats = false }
             if (tutorial) TutorialView { tutorial = false }
@@ -429,7 +464,7 @@ private fun DisplayArea(
                         Spacer(Modifier.width(4.dp))
                     }
                     Column(Modifier.weight(1f).onSizeChanged { linesHeight = it.height }) {
-                        lines.forEach { (from, to) -> MathLine(editor, from, to, version, onTap) }
+                        lines.forEach { (from, to) -> MathLine(editor, from, to, version, onTap = onTap) }
                     }
                 }
                 if (editor.sides() != null || editor.isSystem()) {
@@ -853,7 +888,7 @@ private fun resultOf(expr: String): String = try {
 }
 
 /** 结果里的 ^ 指数排成上标 */
-private fun mathText(raw: String): AnnotatedString {
+internal fun mathText(raw: String): AnnotatedString {
     val (text, sups) = GraphMath.superscripts(raw)
     return buildAnnotatedString {
         append(text)

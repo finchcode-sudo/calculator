@@ -63,6 +63,61 @@ internal class Editor {
         moveTo(root, 0)
     }
 
+    /** 整个算式存成文字，历史记录用 */
+    fun save(): String = buildString { write(root) }
+
+    fun load(text: String) {
+        clear()
+        try {
+            read(Reader(text), root)
+        } catch (e: RuntimeException) {
+            root.items.clear()
+        }
+        moveTo(root, root.items.size)
+    }
+
+    private fun StringBuilder.write(s: Seq) {
+        append('[')
+        s.items.forEach { n ->
+            when (n) {
+                is Atom -> {
+                    append('a')
+                    put(n.show)
+                    put(n.code)
+                }
+                is Struct -> {
+                    append('s')
+                    put(n.kind.name)
+                    put(n.hint)
+                    put(n.rows.toString())
+                    put(n.cols.toString())
+                    n.slots.forEach { write(it) }
+                }
+            }
+        }
+        append(']')
+    }
+
+    private fun read(r: Reader, into: Seq) {
+        r.skip() // [
+        while (r.peek() != ']') {
+            val tag = r.peek()
+            r.skip()
+            if (tag == 'a') {
+                into.items.add(Atom(r.take(), r.take()))
+            } else {
+                val s = Struct(Kind.valueOf(r.take()), r.take())
+                val rows = r.take().toInt()
+                val cols = r.take().toInt()
+                if (s.kind == Kind.MATRIX) s.resize(rows, cols)
+                s.parent = into
+                s.slots.forEach { read(r, it) }
+                into.items.add(s)
+            }
+        }
+        r.skip() // ]
+    }
+
     private fun add(n: Node) {
         if (n is Struct) n.parent = seq
         seq.items.add(index, n)

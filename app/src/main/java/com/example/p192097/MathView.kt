@@ -43,9 +43,17 @@ import kotlinx.coroutines.delay
 
 /** 一行公式（最外层 Seq 的 from..to），超宽时左右滑动 */
 @Composable
-internal fun MathLine(ed: Editor, from: Int, to: Int, version: Int, onTap: (Seq, Int) -> Unit) {
+internal fun MathLine(
+    ed: Editor,
+    from: Int,
+    to: Int,
+    version: Int,
+    alignEnd: Boolean = false,
+    onTap: (Seq, Int) -> Unit
+) {
     Box(
-        Modifier
+        contentAlignment = if (alignEnd) Alignment.TopEnd else Alignment.TopStart,
+        modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 50.dp)
             .pointerInput(version, from, to) { detectTapGestures { onTap(ed.root, to) } }
