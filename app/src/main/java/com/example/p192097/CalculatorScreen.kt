@@ -95,7 +95,7 @@ internal val TextSoft: Color get() = if (UiTheme.isLight) Color(0xFF3A4060) else
 private val DrawerBg: Color get() = if (UiTheme.isLight) Color(0xFFFFFFFF) else Color(0xFF222732)
 
 private val NAV_ITEMS = listOf(
-    "计算" to "calc", "分数" to "fraction", "教程" to "book", "单位转换" to "convert",
+    "计算" to "calc", "教程" to "book", "单位转换" to "convert",
     "日期计算" to "date", "算法管理" to "algo", "自定义函数管理" to "f", "设置" to "settings"
 )
 
@@ -117,6 +117,7 @@ fun CalculatorScreen() {
     var solution by remember { mutableStateOf(emptyList<String>()) }
     var stats by remember { mutableStateOf(false) }
     var tutorial by remember { mutableStateOf(false) }
+    var units by remember { mutableStateOf(false) }
     var graph by remember { mutableStateOf<Pair<String, String>?>(null) }
     var area by remember { mutableStateOf<Triple<String, Pair<Double, Double>, String>?>(null) } // 被积式、区间、标题
 
@@ -244,6 +245,8 @@ fun CalculatorScreen() {
                     scope.launch { drawerState.close() }
                     if (title == "教程") {
                         tutorial = true
+                    } else if (title == "单位转换") {
+                        units = true
                     } else if (title != "计算") {
                         Toast.makeText(context, "「$title」功能开发中", Toast.LENGTH_SHORT).show()
                     }
@@ -316,6 +319,7 @@ fun CalculatorScreen() {
             }
             if (stats) StatsView { stats = false }
             if (tutorial) TutorialView { tutorial = false }
+            if (units) UnitView { units = false }
             graph?.let { (l, r) -> GraphView(l, r, editor.plainText()) { graph = null } }
             area?.let { (body, range, title) -> GraphView("y", body, title, range) { area = null } }
             // 抽屉打开时：点击空白区域（抽屉外）关闭抽屉
