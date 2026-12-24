@@ -13,8 +13,8 @@ android {
         applicationId "com.example.p192097"
         minSdk 26
         targetSdk 36
-        versionCode 22
-        versionName "3.1"
+        versionCode 23
+        versionName "3.2"
 
         // Python 3.12 只支持 64 位
         ndk {

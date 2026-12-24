@@ -47,9 +47,14 @@ internal fun UnitView(onClose: () -> Unit) {
     var to by rememberSaveable(tab) { mutableStateOf(category.to) }
     var input by rememberSaveable(tab) { mutableStateOf("1") }
     var keypad by rememberSaveable { mutableStateOf(true) }
-    val value = input.toBigDecimalOrNull() ?: java.math.BigDecimal.ZERO
-    fun result(unit: Int) = Units.format(Units.convert(category, value, from, unit))
-    val shown = Units.group(input)
+    val radix = category.name == "进制"
+    fun result(unit: Int) = Units.result(category, input, from, unit)
+    val shown = if (radix) input else Units.group(input)
+    // 换了进制后原来的数字可能不合法
+    fun pickFrom(unit: Int) {
+        if (radix && !Units.isDigitOf(input, Units.base(category, unit))) input = "1"
+        from = unit
+    }
 
     Column(
         Modifier
@@ -86,7 +91,7 @@ internal fun UnitView(onClose: () -> Unit) {
         }
         Box(Modifier.fillMaxWidth().background(BgKey), contentAlignment = Alignment.Center) {
             Row(Modifier.fillMaxWidth()) {
-                Side(shown, true, category, from) { from = it }
+                Side(shown, true, category, from) { pickFrom(it) }
                 Side(result(to), false, category, to) { to = it }
             }
             Box(
@@ -94,7 +99,7 @@ internal fun UnitView(onClose: () -> Unit) {
                     .size(42.dp)
                     .clip(CircleShape)
                     .background(BgMain)
-                    .clickable { val t = from; from = to; to = t },
+                    .clickable { val t = from; pickFrom(to); to = t },
                 contentAlignment = Alignment.Center
             ) { Text("⇄", color = TextLight, fontSize = 22.sp) }
         }
@@ -130,7 +135,24 @@ internal fun UnitView(onClose: () -> Unit) {
                 drawLine(ink, tip, androidx.compose.ui.geometry.Offset(tip.x + size.width * 0.16f, tip.y + arm), w)
             }
         }
-        if (keypad) {
+        if (keypad && radix) {
+            val base = Units.base(category, from)
+            Column(Modifier.fillMaxWidth().height(256.dp).background(BgKey)) {
+                listOf(
+                    listOf("A", "B", "C", "D"), listOf("7", "8", "9", "E"), listOf("4", "5", "6", "F"),
+                    listOf("1", "2", "3", "⌫"), listOf("0", "00", "清空")
+                ).forEach { row ->
+                    Row(Modifier.fillMaxWidth().weight(1f)) {
+                        row.forEach { k ->
+                            val usable = k == "⌫" || k == "清空" || Units.isDigitOf(k, base)
+                            Key(k, Modifier.weight(if (k == "清空") 2f else 1f).fillMaxHeight(), usable) {
+                                input = Units.typeDigit(input, k, base)
+                            }
+                        }
+                    }
+                }
+            }
+        } else if (keypad) {
             // 温度可以是负数，00 换成 ±
             val extra = if (category.name == "温度") "±" else "00"
             Row(Modifier.fillMaxWidth().height(256.dp).background(BgKey)) {
@@ -174,9 +196,9 @@ private fun RowScope.Side(text: String, active: Boolean, category: Units.Categor
 }
 
 @Composable
-private fun Key(label: String, modifier: Modifier, onClick: () -> Unit) {
+private fun Key(label: String, modifier: Modifier, usable: Boolean = true, onClick: () -> Unit) {
     Box(
         modifier.padding(0.5.dp).background(BgMain.copy(alpha = 0.35f)).clickable { onClick() },
         contentAlignment = Alignment.Center
-    ) { Text(label, color = TextLight, fontSize = 24.sp) }
+    ) { Text(label, color = if (usable) TextLight else TextLight.copy(alpha = 0.25f), fontSize = 24.sp) }
 }

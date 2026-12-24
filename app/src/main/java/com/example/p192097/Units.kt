@@ -45,8 +45,87 @@ internal object Units {
             ), 1, 2
         ),
         // 温度有零点偏移，factor 不用
-        Category("温度", listOf(u("摄氏度", "1"), u("华氏度", "1"), u("开尔文", "1")), 0, 1)
+        Category("温度", listOf(u("摄氏度", "1"), u("华氏度", "1"), u("开尔文", "1")), 0, 1),
+        // 进制的 factor 是基数
+        Category(
+            "进制", listOf(u("二进制", "2"), u("四进制", "4"), u("八进制", "8"), u("十进制", "10"), u("十六进制", "16")), 3, 0
+        ),
+        Category(
+            "速度", listOf(
+                u("米/秒", "1"), u("千米/时", "10", 36), u("英里/时", "0.44704"), u("节", "1852", 3600),
+                u("英尺/秒", "0.3048"), u("马赫", "340.3"), u("光速", "299792458")
+            ), 1, 0
+        ),
+        Category(
+            "时间", listOf(
+                u("年(365天)", "31536000"), u("周", "604800"), u("天", "86400"), u("小时", "3600"), u("分钟", "60"),
+                u("秒", "1"), u("毫秒", "0.001"), u("微秒", "0.000001"), u("纳秒", "0.000000001")
+            ), 2, 3
+        ),
+        Category(
+            "数据", listOf(
+                u("比特", "0.125"), u("字节", "1"), u("KB", "1024"), u("MB", "1048576"), u("GB", "1073741824"),
+                u("TB", "1099511627776"), u("PB", "1125899906842624")
+            ), 4, 3
+        ),
+        Category(
+            "压强", listOf(
+                u("帕", "1"), u("千帕", "1000"), u("兆帕", "1000000"), u("巴", "100000"), u("标准大气压", "101325"),
+                u("毫米汞柱", "133.322387415"), u("psi", "6894.757293168")
+            ), 4, 1
+        ),
+        Category(
+            "能量", listOf(
+                u("焦耳", "1"), u("千焦", "1000"), u("卡", "4.184"), u("千卡", "4184"), u("瓦时", "3600"),
+                u("度(千瓦时)", "3600000"), u("BTU", "1055.05585262"), u("电子伏", "0.0000000000000000001602176634")
+            ), 5, 3
+        ),
+        Category(
+            "功率", listOf(
+                u("瓦", "1"), u("千瓦", "1000"), u("兆瓦", "1000000"), u("公制马力", "735.49875"),
+                u("英制马力", "745.69987158227022"), u("千卡/时", "1.163")
+            ), 1, 3
+        ),
+        Category(
+            "力", listOf(
+                u("牛", "1"), u("千牛", "1000"), u("千克力", "9.80665"), u("磅力", "4.4482216152605"), u("达因", "0.00001")
+            ), 2, 0
+        ),
+        Category(
+            "角度", listOf(
+                u("度", "1"), u("弧度", "57.29577951308232087679815"), u("梯度", "0.9"), u("角分", "1", 60),
+                u("角秒", "1", 3600), u("圈", "360")
+            ), 0, 1
+        ),
+        Category(
+            "频率", listOf(u("Hz", "1"), u("kHz", "1000"), u("MHz", "1000000"), u("GHz", "1000000000"), u("转/分", "1", 60)), 0, 4
+        )
     )
+
+    /** 进制里某一进制的基数 */
+    fun base(category: Category, unit: Int) = category.units[unit].factor.toInt()
+
+    private const val DIGITS = "0123456789ABCDEF"
+
+    fun isDigitOf(key: String, base: Int) = key.all { DIGITS.indexOf(it) in 0 until base }
+
+    /** 输入框的文字换算到目标单位；进制按整数换 */
+    fun result(category: Category, input: String, from: Int, to: Int): String {
+        if (category.name == "进制") {
+            val n = input.toBigIntegerOrNull(base(category, from)) ?: return "0"
+            return n.toString(base(category, to)).uppercase()
+        }
+        return format(convert(category, input.toBigDecimalOrNull() ?: BigDecimal.ZERO, from, to))
+    }
+
+    /** 进制键盘的一次按键；超出当前进制的数字不理会 */
+    fun typeDigit(text: String, key: String, base: Int): String = when {
+        key == "清空" -> "0"
+        key == "⌫" -> text.dropLast(1).ifEmpty { "0" }
+        !isDigitOf(key, base) || text.length + key.length > 64 -> text
+        text == "0" -> if (key == "00") "0" else key
+        else -> text + key
+    }
 
     fun convert(category: Category, value: BigDecimal, from: Int, to: Int): BigDecimal {
         if (category.name != "温度") {
