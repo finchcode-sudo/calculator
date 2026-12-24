@@ -78,6 +78,8 @@ internal class Editor {
             val show = if (name.startsWith("a") && name.length == 4) "arc" + name.drop(1) else name
             insertAtom(show, name)
             insertAtom("(")
+        } else if (text == ">=" || text == "<=") {
+            insertAtom(if (text == ">=") "⩾" else "⩽", text)
         } else if (text == "π" || text == "e") {
             insertAtom(text, "($text)")
         } else {

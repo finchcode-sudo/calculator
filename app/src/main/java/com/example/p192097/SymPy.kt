@@ -14,7 +14,7 @@ internal object SymPy {
 
     private val OPS = mapOf(
         "+" to "+", "-" to "-", "−" to "-", "×" to "*", "·" to "*", "•" to "*", "÷" to "/",
-        ":" to "/", ">" to ">", "<" to "<", ">=" to ">=", "<=" to "<=", "," to ","
+        ":" to "/", ">" to ">", "<" to "<", "⩾" to ">=", "⩽" to "<=", "," to ","
     )
 
     fun expression(editor: Editor): String? = attempt {
