@@ -212,6 +212,21 @@ internal class Editor {
             val o = seq.owner!!
             moveTo(o.parent, o.parent.items.indexOf(o) + 1)
         }
+        if (root.items.isEmpty()) {
+            // 空白时开方程组，光标留在第一行
+            insertAtom("\n")
+            moveTo(root, 0)
+            return
+        }
+        // 下一行本来就是空的：直接下去，不再多加一行
+        val next = root.items.getOrNull(index)
+        val after = root.items.getOrNull(index + 1)
+        if (index > 0 && !isBreak(root.items[index - 1]) && next != null && isBreak(next) &&
+            (after == null || isBreak(after))
+        ) {
+            moveTo(root, index + 1)
+            return
+        }
         insertAtom("\n")
     }
 
