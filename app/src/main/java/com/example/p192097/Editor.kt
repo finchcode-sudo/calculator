@@ -159,7 +159,20 @@ internal class Editor {
         return l to r
     }
 
+    /** 光标处在几层对数底数里 */
+    private fun logDepth(): Int {
+        var s = seq
+        var n = 0
+        while (true) {
+            val o = s.owner ?: return n
+            if (o.kind == Kind.LOG && s === o.slots[0]) n++
+            s = o.parent
+        }
+    }
+
     fun insertStruct(kind: Kind) {
+        // 底数里套对数最多三层，再深就看不清了
+        if (kind == Kind.LOG && logDepth() >= 3) return
         val s = Struct(kind)
         // 指数：把光标前面的数或变量当作底数
         var grabbed = false
