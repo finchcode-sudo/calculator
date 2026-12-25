@@ -1,6 +1,8 @@
 """SymPy 计算：式子由 Editor.sympy() 生成"""
 import ast
 
+from sympy.printing.str import StrPrinter
+
 from sympy.matrices.exceptions import NonInvertibleMatrixError, ShapeError
 from sympy.matrices.matrixbase import MatrixBase
 from sympy import (
@@ -44,17 +46,123 @@ def LIM(f, v, a):
     return limit(f, v if v is not None else _var(f), a)
 
 
+def _frac(n, d):
+    return "⟦F¦" + n + "¦" + d + "⟧"
+
+
+class _Printer(StrPrinter):
+    """教科书写法：分数、根号用记号交给界面画，乘号省略"""
+
+    def _print_Rational(self, r):
+        if r.q == 1:
+            return str(r.p).replace("-", "−")
+        return ("−" if r.p < 0 else "") + _frac(str(abs(r.p)), str(r.q))
+
+    _print_Half = _print_Rational
+
+    def _print_Integer(self, r):
+        return str(r.p).replace("-", "−")
+
+    def _print_Add(self, expr, order=None):
+        out = ""
+        for t in self._as_ordered_terms(expr, order=order):
+            s = self._print(t)
+            if not out:
+                out = s
+            elif s.startswith("−"):
+                out += " − " + s[1:]
+            else:
+                out += " + " + s
+        return out
+
+    def _factor(self, x, alone):
+        s = self._print(x)
+        return "(" + s + ")" if x.is_Add and not alone else s
+
+    def _product(self, factors):
+        if not factors:
+            return "1"
+        out = ""
+        for x in factors:
+            s = self._factor(x, len(factors) == 1)
+            if out and s[0].isdigit():
+                out += "×"
+            # 数字后面紧跟分数会看成带分数
+            elif out and s.startswith("⟦F") and out[-1].isdigit():
+                out += "×"
+            out += s
+        return out
+
+    def _print_Mul(self, expr):
+        c, _ = expr.as_coeff_Mul()
+        sign = ""
+        if c.is_negative:
+            sign, expr = "−", -expr
+        if not expr.is_Mul:
+            return sign + self._print(expr)
+        num, den = [], []
+        for f in expr.as_ordered_factors():
+            if f.is_Rational and not f.is_Integer:
+                if f.p != 1:
+                    num.append(Integer(f.p))
+                den.append(Integer(f.q))
+            elif f.is_Pow and f.exp.is_Rational and f.exp.is_negative:
+                den.append(f.base ** -f.exp)
+            else:
+                num.append(f)
+        if den:
+            return sign + _frac(self._product(num), self._product(den))
+        return sign + self._product(num)
+
+    def _print_Pow(self, expr, rational=False):
+        b, e = expr.base, expr.exp
+        if e == S.Half:
+            return "⟦R¦" + self._print(b) + "⟧"
+        if e.is_Rational and e.is_negative:
+            return _frac("1", self._print(b ** -e))
+        base = self._print(b)
+        if b.is_Add or b.is_Mul or b.is_Pow or (b.is_Number and (b.is_negative or not b.is_Integer)):
+            base = "(" + base + ")"
+        if e.is_Rational and not e.is_Integer:
+            x = f"({e.p}/{e.q})"
+        else:
+            x = self._print(e)
+            if not ((e.is_Integer and e >= 0) or e.is_Symbol):
+                x = "(" + x + ")"
+        return base + "^" + x
+
+    def _print_log(self, expr):
+        return "ln(" + self._print(expr.args[0]) + ")"
+
+    def _print_exp(self, expr):
+        x = self._print(expr.args[0])
+        return "e" if x == "1" else "e^(" + x + ")"
+
+    def _print_Abs(self, expr):
+        return "|" + self._print(expr.args[0]) + "|"
+
+    def _print_Exp1(self, expr):
+        return "e"
+
+    def _print_Pi(self, expr):
+        return "π"
+
+    def _print_ImaginaryUnit(self, expr):
+        return "i"
+
+    def _print_Infinity(self, expr):
+        return "∞"
+
+    def _print_NegativeInfinity(self, expr):
+        return "−∞"
+
+    def _print_ComplexInfinity(self, expr):
+        return "∞"
+
+
 def _text(v):
-    s = str(v)
-    for a, b in (
-        ("**", "^"), ("exp(1)", "e"), ("zoo", "∞"), ("oo", "∞"), ("pi", "π"),
-        ("sqrt", "√"), ("log(", "ln("), ("*", "·"), ("-", "−"),
-    ):
-        s = s.replace(a, b)
-    s = s.replace("exp(", "e^(").replace("E^", "e^")
-    import re
-    s = re.sub(r"\bE\b", "e", s)
-    return re.sub(r"\bI\b", "i", s)
+    s = _Printer().doprint(v)
+    return s.replace("**", "^").replace("-", "−").replace("*", "×")
 
 
 def _approx(v):
@@ -126,7 +234,8 @@ def _s(x):
 def _p(x):
     """算式里的一项：负数和多项式加括号"""
     t = _s(x)
-    return "(" + t + ")" if t.startswith("−") or " " in t else t
+    x = simplify(x)
+    return "(" + t + ")" if t.startswith("−") or x.is_Add else t
 
 
 def _show(m):
@@ -330,24 +439,44 @@ def run(expr):
         return ""
 
 
+def _named(name, roots):
+    sub = "₁₂₃₄₅₆₇₈"
+    return [name + (sub[i] if len(roots) > 1 else "") + " = " + _text(r) for i, r in enumerate(roots[:8])]
+
+
+def _curve(f, x, y):
+    """含 x、y 的方程：解出 y，再给与 x 轴的交点"""
+    lines = []
+    try:
+        lines += _named("y", solve(f, y))
+    except Exception:
+        pass
+    try:
+        roots = solve(f.subs(y, 0), x)
+        if roots:
+            lines += ["与 x 轴交点（y=0）："] + _named("x", roots)
+    except Exception:
+        pass
+    return "\n".join(lines) or "暂时解不出"
+
+
 def solve_equation(left, right):
     try:
         f = eval(left) - eval(right)
         x, y = Symbol("x"), Symbol("y")
-        head = ""
         if x in f.free_symbols and y in f.free_symbols:
-            f = f.subs(y, 0)
-            head = "令 y=0："
+            return _curve(f, x, y)
         v = _var(f)
         f = simplify(f)
         top = f.as_numer_denom()[0].expand()
         if top.could_extract_minus_sign():
             top = -top
-        lines = [head + _text(top) + " = 0"]
+        symbolic = bool(top.free_symbols - {v})
+        lines = [] if symbolic else [_text(top) + " = 0"]
         if v not in top.free_symbols:
             lines.append("任意值都是解" if top == 0 else "无解")
             return "\n".join(lines)
-        if top.is_polynomial(v) and Poly(top, v).degree() == 2:
+        if not symbolic and top.is_polynomial(v) and Poly(top, v).degree() == 2:
             a, b, c = Poly(top, v).all_coeffs()
             lines.append("Δ = " + _text(simplify(b * b - 4 * a * c)))
         roots = solve(f, v)
@@ -359,7 +488,7 @@ def solve_equation(left, right):
             # 三次、四次方程的根式解太长时只给近似值
             numeric = r.evalf(12, chop=True) if not r.free_symbols else None
             # 根式太长，或实根却要用虚数表示时，只给近似值
-            if numeric is not None and (len(exact) > 60 or (r.has(I) and numeric.is_real)):
+            if numeric is not None and (len(exact) > 90 or (r.has(I) and numeric.is_real)):
                 lines.append(name + " ≈ " + _text(numeric))
             else:
                 lines.append(name + " = " + exact)
@@ -393,7 +522,7 @@ def solve_system(*sides):
                     continue
                 r = sol[v]
                 numeric = r.evalf(12, chop=True) if not r.free_symbols else None
-                if numeric is not None and (len(_text(r)) > 60 or (r.has(I) and numeric.is_real)):
+                if numeric is not None and (len(_text(r)) > 90 or (r.has(I) and numeric.is_real)):
                     lines.append(_text(v) + " ≈ " + _text(numeric))
                 else:
                     lines.append(_text(v) + " = " + _text(r) + ("" if numeric is None or r.is_rational else "  ≈ " + _text(numeric)))

@@ -127,7 +127,13 @@ private fun Item(entry: Entry, onPick: (HistoryAction) -> Unit) {
             .map { (a, b) -> a + 1 to b }
             .filter { (from, to) -> to > from }
         lines.forEach { (from, to) -> MathLine(shown, from, to, 0, alignEnd = true) { _, _ -> } }
-        if (entry.result.isNotEmpty()) {
+        val answer = entry.result.trim()
+        if ('⟦' in answer || '/' in answer) {
+            answer.split("\n").take(6).forEachIndexed { i, line ->
+                val text = Markup.fraction(line)
+                RichLine(if (i == 0) "=$text" else text, 20.sp, Yellow)
+            }
+        } else if (entry.result.isNotEmpty()) {
             Text(
                 mathText("=" + entry.result.trim()),
                 color = Yellow,

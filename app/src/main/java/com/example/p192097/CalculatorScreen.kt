@@ -316,7 +316,7 @@ fun CalculatorScreen() {
                     result = result,
                     showCopyTip = showCopyTip,
                     onCopy = {
-                        val text = if (result.isNotEmpty() && result != TOO_BIG && result != BUSY) result.replace(", ", "").trim()
+                        val text = if (result.isNotEmpty() && result != TOO_BIG && result != BUSY) Markup.plain(result).replace(", ", "").trim()
                         else editor.plainText()
                         if (text.isNotEmpty()) {
                             clipboard.setText(AnnotatedString(text))
@@ -494,7 +494,7 @@ private fun DisplayArea(
                         Pill("求解方程", Color(0xFFFF6BF0), onSolve)
                     }
                     solution.forEach {
-                        Text(mathText(it), color = TextSoft, fontSize = 20.sp, fontFamily = FontFamily.Serif, modifier = Modifier.padding(top = 8.dp))
+                        RichLine(it, 20.sp, TextSoft, Modifier.fillMaxWidth().padding(top = 8.dp))
                     }
                 }
                 if (editor.definite() != null) {
@@ -502,23 +502,33 @@ private fun DisplayArea(
                 }
                 if (result.isNotEmpty()) {
                     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.Top) {
-                        Text(
-                            mathText("=$result"),
-                            color = TextSoft,
-                            fontSize = 28.sp,
-                            lineHeight = 33.sp,
-                            fontFamily = FontFamily.Serif,
-                            modifier = Modifier.weight(1f)
-                        )
+                        if ('/' in result || '⟦' in result) {
+                            // 分数、根号按课本写法画
+                            Column(Modifier.weight(1f)) {
+                                result.split("\n").forEachIndexed { i, line ->
+                                    val shown = Markup.fraction(line)
+                                    RichLine(if (i == 0) "=$shown" else shown, 28.sp, TextSoft)
+                                }
+                            }
+                        } else {
+                            Text(
+                                mathText("=$result"),
+                                color = TextSoft,
+                                fontSize = 28.sp,
+                                lineHeight = 33.sp,
+                                fontFamily = FontFamily.Serif,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                         IconButton(onClick = onCopy) { TopIcon("copy", Yellow) }
                     }
                 }
                 if (hasMatrix && result.isNotEmpty()) {
                     Box(Modifier.padding(top = 14.dp)) { Pill("计算步骤", Color(0xFF26D07C), onSteps) }
-                    // 矩阵的行不能折行，整块一起左右滑
+                    // 整块一起左右滑
                     Column(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
                         steps.forEach {
-                            Text(mathText(it), color = TextSoft, fontSize = 18.sp, fontFamily = FontFamily.Serif, softWrap = false, modifier = Modifier.padding(top = 8.dp))
+                            RichLine(it, 18.sp, TextSoft, Modifier.padding(top = 8.dp), scroll = false)
                         }
                     }
                 }
@@ -916,7 +926,7 @@ private fun resultOf(expr: String): String = try {
 
 /** 结果里的 ^ 指数排成上标 */
 internal fun mathText(raw: String): AnnotatedString {
-    val (text, sups) = GraphMath.superscripts(raw)
+    val (text, sups) = GraphMath.superscripts(Markup.plain(raw))
     return buildAnnotatedString {
         append(text)
         sups.forEach {
