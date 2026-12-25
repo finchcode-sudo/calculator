@@ -119,19 +119,22 @@ internal fun StatsView(onClose: () -> Unit) {
         }
 
         // 结果，两列
-        SelectionContainer(Modifier.weight(1f).fillMaxWidth()) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
-                rows.chunked(2).forEach { pair ->
-                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        pair.forEach { (name, value) ->
-                            Column(
-                                Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(BgKey).padding(horizontal = 12.dp, vertical = 8.dp)
-                            ) {
-                                Text(name, color = TextGray, fontSize = 13.sp)
-                                Text(value, color = TextLight, fontSize = 18.sp)
+        // weight 要放在 Box 上：SelectionContainer 会丢掉它，把键盘挤扁
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            SelectionContainer {
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    rows.chunked(2).forEach { pair ->
+                        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            pair.forEach { (name, value) ->
+                                Column(
+                                    Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(BgKey).padding(horizontal = 12.dp, vertical = 8.dp)
+                                ) {
+                                    Text(name, color = TextGray, fontSize = 13.sp)
+                                    Text(value, color = TextLight, fontSize = if (value.length > 12) 14.sp else 18.sp)
+                                }
                             }
+                            if (pair.size == 1) Box(Modifier.weight(1f))
                         }
-                        if (pair.size == 1) Box(Modifier.weight(1f))
                     }
                 }
             }
