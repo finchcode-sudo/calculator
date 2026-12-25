@@ -149,7 +149,19 @@ internal class Editor {
     }
 
     /** 等号两边的式子；不是关于 x、y 的方程则为 null */
-    fun sides(): Pair<String, String>? {
+    fun sides(fill: Boolean = false): Pair<String, String>? {
+        fillParams = fill
+        try {
+            return splitSides()
+        } finally {
+            fillParams = false
+        }
+    }
+
+    /** 画图时给没填的系数代默认值 */
+    private var fillParams = false
+
+    private fun splitSides(): Pair<String, String>? {
         val eq = root.items.indices.filter { (root.items[it] as? Atom)?.show == "=" }
         if (eq.size != 1 || root.items.any { it is Atom && it.show == "\n" }) return null
         val l = code(Seq().also { it.items.addAll(root.items.take(eq[0])) })
@@ -437,7 +449,14 @@ internal class Editor {
             Kind.FACT2 -> one { "(($it)!!)" }
             Kind.PERM -> if (v.any { it.isEmpty() }) "?" else "perm((${v[0]}),(${v[1]}))"
             Kind.COMB -> if (v.any { it.isEmpty() }) "?" else "comb((${v[0]}),(${v[1]}))"
-            Kind.PARAM -> one {
+            Kind.PARAM -> if (v[0].isEmpty() && fillParams) {
+                // 指数、对数的底取 2（取 1 画不出来），其余取 1
+                val o = s.parent.owner
+                val base = o != null && (o.kind == Kind.POW || o.kind == Kind.LOG) &&
+                    s.parent === o.slots[0] && s.parent.items.size == 1
+                val value = if (base) "2" else "1"
+                if (s.hint.length == 1) "($value)" else "${s.hint[0]}($value)"
+            } else one {
                 if (s.hint.length == 1) "($it)"
                 else if (it[0] in "+-−") it
                 else "${s.hint[0]}($it)"

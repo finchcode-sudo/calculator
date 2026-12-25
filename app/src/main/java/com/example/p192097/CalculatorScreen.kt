@@ -189,7 +189,13 @@ fun CalculatorScreen() {
         }
     }
     fun withSides(block: (Pair<String, String>) -> Unit) {
-        val sides = editor.sides() ?: return
+        var sides = editor.sides() ?: return
+        if ('?' in sides.first || '?' in sides.second) {
+            sides = editor.sides(fill = true) ?: return
+            if ('?' !in sides.first && '?' !in sides.second) {
+                Toast.makeText(context, "没填的系数按默认值画", Toast.LENGTH_SHORT).show()
+            }
+        }
         if ('?' in sides.first || '?' in sides.second) {
             Toast.makeText(context, "请先填写系数", Toast.LENGTH_SHORT).show()
         } else {
