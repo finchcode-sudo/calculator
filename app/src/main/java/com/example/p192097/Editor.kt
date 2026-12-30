@@ -206,6 +206,11 @@ internal class Editor {
 
     fun insertStruct(kind: Kind) {
         // 底数里套对数最多三层，再深就看不清了
+        // 空底数里再按对数：和 log₁₀ 一样套到真数里，不往底数里钻
+        val outer = seq.owner
+        if (kind == Kind.LOG && outer?.kind == Kind.LOG && seq === outer.slots[0] && seq.items.isEmpty()) {
+            moveTo(outer.slots[1], outer.slots[1].items.size)
+        }
         if (kind == Kind.LOG && logDepth() >= 3) return
         val s = Struct(kind)
         // 指数：把光标前面的数或变量当作底数
