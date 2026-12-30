@@ -189,6 +189,8 @@ internal class Editor {
         val l = code(Seq().also { it.items.addAll(root.items.take(eq[0])) })
         val r = code(Seq().also { it.items.addAll(root.items.drop(eq[0] + 1)) })
         val plain = plainText()
+        // 含 y' 的是微分方程，这里解不了，不给求解按钮
+        if (root.items.any { it is Struct && it.kind == Kind.DERIV && "y" in plain(it.slots[0]) }) return null
         if (l.isEmpty() || r.isEmpty() || ('x' !in plain && 'y' !in plain)) return null
         return l to r
     }
@@ -266,7 +268,7 @@ internal class Editor {
         var to = at
         while (to < top.items.size && !isBreak(top.items[to])) to++
         val line = Seq().also { it.items.addAll(top.items.subList(from, to)) }
-        if (!SymPy.needed(line) || hasCalculus(line)) return
+        if (!SymPy.needed(line) || hasMatrix(line)) return
         if (line.items.any { it is Atom && (it.show == "=" || it.show == "∠") }) return
         moveTo(top, at)
         insertAtom("=")
@@ -310,9 +312,8 @@ internal class Editor {
         return l.size > 1 && l.all { line -> line.count { it is Atom && it.show == "=" } == 1 }
     }
 
-    private fun hasCalculus(s: Seq): Boolean = s.items.any { n ->
-        n is Struct && (n.kind in listOf(Kind.DERIV, Kind.INT, Kind.DEFINT, Kind.SUM, Kind.PROD, Kind.LIM, Kind.MATRIX) ||
-            n.slots.any { hasCalculus(it) })
+    private fun hasMatrix(s: Seq): Boolean = s.items.any { n ->
+        n is Struct && (n.kind == Kind.MATRIX || n.slots.any { hasMatrix(it) })
     }
 
     fun newLine() {
