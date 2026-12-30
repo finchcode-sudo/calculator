@@ -15,6 +15,28 @@ internal sealed class Node
 /** show：屏幕上显示的字符；code：交给求值器的内容 */
 internal class Atom(val show: String, val code: String = show) : Node()
 
+/** 带分数：整数紧跟着数字分数时是相加（4½ = 4+½），不是相乘 */
+internal fun mixed(list: List<Node>): List<Node> {
+    fun digit(n: Node?) = n is Atom && n.show.length == 1 && n.show[0] in '0'..'9'
+    fun number(s: Seq) = s.items.isNotEmpty() && s.items.all { digit(it) }
+    val out = ArrayList<Node>()
+    for (n in list) {
+        var from = out.size
+        while (from > 0 && digit(out[from - 1])) from--
+        if (n is Struct && n.kind == Kind.FRAC && from < out.size && n.slots.all { number(it) } &&
+            (out.getOrNull(from - 1) as? Atom)?.show != "."
+        ) {
+            out.add(from, Atom("("))
+            out.add(Atom("+"))
+            out.add(n)
+            out.add(Atom(")"))
+        } else {
+            out.add(n)
+        }
+    }
+    return out
+}
+
 /** hint：模板系数框里的提示字母，以 + 或 − 开头表示带符号项 */
 internal class Struct(val kind: Kind, val hint: String = "") : Node() {
     lateinit var parent: Seq
@@ -423,7 +445,7 @@ internal class Editor {
 
     fun expression(): String = code(root)
 
-    private fun code(s: Seq): String = s.items.joinToString("") {
+    private fun code(s: Seq): String = mixed(s.items).joinToString("") {
         when (it) {
             is Atom -> it.code
             is Struct -> code(it)

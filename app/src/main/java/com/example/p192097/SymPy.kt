@@ -56,7 +56,7 @@ internal object SymPy {
     private fun items(list: List<Node>, matrix: Boolean = false): String {
         if (list.any { it is Atom && it.show == "∠" }) return polarSum(list, matrix)
         val out = ArrayList<Piece>()
-        for (n in list) {
+        for (n in mixed(list)) {
             when (n) {
                 is Struct -> {
                     // 带正负号的系数项是加减关系，前面不能补乘号
