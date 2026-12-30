@@ -56,9 +56,17 @@ internal object SymPy {
     private fun items(list: List<Node>, matrix: Boolean = false): String {
         if (list.any { it is Atom && it.show == "∠" }) return polarSum(list, matrix)
         val out = ArrayList<Piece>()
-        for (n in mixed(list)) {
+        val nodes = mixed(list)
+        var i = 0
+        while (i < nodes.size) {
+            val n = nodes[i++]
             when (n) {
-                is Struct -> {
+                // 极限、求和、连乘管到这一项结束：lim 8x×x 是 8x×x 整个取极限
+                is Struct -> if (n.kind in listOf(Kind.LIM, Kind.SUM, Kind.PROD)) {
+                    val end = termEnd(nodes, i)
+                    out.add(Piece(struct(n, matrix, nodes.subList(i, end)), starts = true, ends = true))
+                    i = end
+                } else {
                     // 带正负号的系数项是加减关系，前面不能补乘号
                     val signed = n.kind == Kind.PARAM && n.hint.length > 1
                     out.add(Piece(struct(n, matrix), starts = !signed, ends = true))
@@ -77,6 +85,19 @@ internal object SymPy {
             prev = p
         }
         return text.toString()
+    }
+
+    /** 从 from 起到最外层的加减号（或多出来的右括号）为止 */
+    private fun termEnd(list: List<Node>, from: Int): Int {
+        var depth = 0
+        for (i in from until list.size) {
+            val show = (list[i] as? Atom)?.show ?: continue
+            if (show in listOf("(", "[", "{")) depth++
+            if (show in listOf(")", "]", "}") && --depth < 0) return i
+            val before = (list.getOrNull(i - 1) as? Atom)?.show
+            if (depth == 0 && show in listOf("+", "-", "−") && before !in listOf("×", "·", "÷")) return i
+        }
+        return list.size
     }
 
     /** 按最外层的加减号拆开，每一项里的 r∠θ 单独换算 */
@@ -141,9 +162,13 @@ internal object SymPy {
         }
     }
 
-    private fun struct(s: Struct, matrix: Boolean): String {
+    private fun struct(s: Struct, matrix: Boolean, tail: List<Node> = emptyList()): String {
         fun v(k: Int) = "(" + items(s.slots[k].items, matrix) + ")"
         fun empty(k: Int) = s.slots[k].items.isEmpty()
+
+        /** 极限、求和、连乘的式子：连同后面同一项的部分 */
+        fun body() = if (tail.isEmpty() || empty(2)) v(2)
+        else "(" + items(listOf(Atom("(")) + s.slots[2].items + Atom(")") + tail, matrix) + ")"
 
         /** 下限框写成 n=1 时拆出变量 */
         fun lower(k: Int): Pair<String, String> {
@@ -171,9 +196,9 @@ internal object SymPy {
             Kind.DEFINT -> "DI(${v(2)},${v(0)},${v(1)})"
             Kind.SUM, Kind.PROD -> {
                 val (name, start) = lower(0)
-                "${if (s.kind == Kind.SUM) "SUM" else "PRODUCT"}(${v(2)},$name,$start,${v(1)})"
+                "${if (s.kind == Kind.SUM) "SUM" else "PRODUCT"}(${body()},$name,$start,${v(1)})"
             }
-            Kind.LIM -> "LIM(${v(2)},${if (empty(0)) "None" else v(0)},${v(1)})"
+            Kind.LIM -> "LIM(${body()},${if (empty(0)) "None" else v(0)},${v(1)})"
             Kind.MATRIX -> (0 until s.rows).joinToString(",", "Matrix([", "])") { r ->
                 (0 until s.cols).joinToString(",", "[", "]") { c -> v(r * s.cols + c) }
             }
