@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; padding: 12px; background: #222732; color: #fff; font-family: sans-serif; text-align: center; }
+  button { background: #2e3442; color: #fff; border: 0; border-radius: 8px; font-size: 18px; padding: 10px 0; }
+  .bar { display: flex; gap: 8px; max-width: 460px; margin: 0 auto 12px; }
+  .bar button { flex: 1; }
+  .bar button.on { background: #ffb800; color: #000; }
+  #board { display: grid; grid-template-columns: repeat(9, 1fr); max-width: 460px; margin: 0 auto; border: 2px solid #cdd2f0; }
+  .cell { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; font-size: 22px;
+          border: 0 solid #4a5164; border-width: 0 1px 1px 0; color: #ffb800; }
+  .cell.fixed { color: #fff; }
+  .cell:nth-child(9n+3), .cell:nth-child(9n+6) { border-right: 2px solid #cdd2f0; }
+  .cell:nth-child(9n) { border-right: 0; }
+  .cell.line { border-bottom: 2px solid #cdd2f0; }
+  .cell.same { background: #3a4155; }
+  .cell.sel { background: #5a4a10; }
+  .cell.bad { color: #ff6b6b; }
+  #pad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; max-width: 460px; margin: 12px auto 0; }
+  #msg { height: 24px; margin-top: 10px; color: #26d07c; font-size: 18px; }
+</style>
+</head>
+<body>
+<div class="bar" id="levels"></div>
+<div id="board"></div>
+<div id="msg"></div>
+<div id="pad"></div>
+<script src="sudoku.js"></script>
+<script>
+var LEVELS = [["easy", "简单"], ["medium", "中等"], ["hard", "困难"]];
+var state, sel = -1;
+
+function $(id) { return document.getElementById(id); }
+
+function save() { try { localStorage.setItem("sudoku", JSON.stringify(state)); } catch (e) {} }
+
+function newGame(level) {
+  var puzzle = sudoku.generate(level);
+  state = { level: level, puzzle: puzzle, cells: puzzle.split("") };
+  sel = -1;
+  save();
+  draw();
+}
+
+function conflict(i) {
+  var v = state.cells[i];
+  if (v === ".") return false;
+  var r = Math.floor(i / 9), c = i % 9;
+  return state.cells.some(function (w, j) {
+    var r2 = Math.floor(j / 9), c2 = j % 9;
+    return j !== i && w === v &&
+      (r2 === r || c2 === c || (Math.floor(r2 / 3) === Math.floor(r / 3) && Math.floor(c2 / 3) === Math.floor(c / 3)));
+  });
+}
+
+function draw() {
+  var board = $("board");
+  board.innerHTML = "";
+  state.cells.forEach(function (v, i) {
+    var d = document.createElement("div");
+    var row = Math.floor(i / 9);
+    d.className = "cell";
+    if (row === 2 || row === 5) d.className += " line";
+    if (state.puzzle[i] !== ".") d.className += " fixed";
+    if (sel >= 0 && v !== "." && v === state.cells[sel]) d.className += " same";
+    if (i === sel) d.className += " sel";
+    if (conflict(i)) d.className += " bad";
+    d.textContent = v === "." ? "" : v;
+    d.onclick = function () { sel = i; draw(); };
+    board.appendChild(d);
+  });
+  var done = state.cells.every(function (v, i) { return v !== "." && !conflict(i); });
+  $("msg").textContent = done ? "完成了！" : "";
+  Array.prototype.forEach.call($("levels").children, function (b) {
+    b.className = b.dataset.level === state.level ? "on" : "";
+  });
+}
+
+function put(v) {
+  if (sel < 0 || state.puzzle[sel] !== ".") return;
+  state.cells[sel] = v;
+  save();
+  draw();
+}
+
+LEVELS.forEach(function (l) {
+  var b = document.createElement("button");
+  b.textContent = l[1];
+  b.dataset.level = l[0];
+  b.onclick = function () { newGame(l[0]); };
+  $("levels").appendChild(b);
+});
+
+["1", "2", "3", "4", "5", "6", "7", "8", "9", "擦除"].forEach(function (k) {
+  var b = document.createElement("button");
+  b.textContent = k;
+  b.onclick = function () { put(k === "擦除" ? "." : k); };
+  $("pad").appendChild(b);
+});
+
+try { state = JSON.parse(localStorage.getItem("sudoku")); } catch (e) {}
+if (state && state.cells) draw(); else newGame("easy");
+</script>
+</body>
+</html>
