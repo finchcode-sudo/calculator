@@ -434,6 +434,12 @@ internal class Editor {
         while (from > 0 && !isBreak(root.items[from - 1])) from--
         var to = index
         while (to < root.items.size && !isBreak(root.items[to])) to++
+        // 这一行只有没填过的空模板时直接替换，不另起一行
+        val line = root.items.subList(from, to)
+        if (line.all { blank(it) }) {
+            line.clear()
+            to = from
+        }
         moveTo(root, to)
         if (to > from) insertAtom("\n")
         val start = index
@@ -445,6 +451,9 @@ internal class Editor {
         val first = all.firstOrNull { it.first.owner?.kind == Kind.PARAM && it.first.items.isEmpty() }
         if (first != null) moveTo(first.first, 0)
     }
+
+    private fun blank(n: Node): Boolean =
+        n is Struct && n.slots.all { slot -> slot.items.all { blank(it) } }
 
     private fun leave(s: Struct) = moveTo(s.parent, s.parent.items.indexOf(s) + 1)
 
