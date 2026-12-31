@@ -103,7 +103,7 @@ private val DrawerBg: Color get() = if (UiTheme.isLight) Color(0xFFFFFFFF) else 
 
 private val NAV_ITEMS = listOf(
     "计算" to "calc", "教程" to "book", "单位转换" to "convert",
-    "日期计算" to "date", "算法管理" to "algo", "自定义函数管理" to "f", "设置" to "settings"
+    "日期计算" to "date", "算法管理" to "algo", "自定义函数管理" to "f", "设置" to "settings", "关于" to "about"
 )
 
 // ================= 主界面 =================
@@ -138,6 +138,7 @@ fun CalculatorScreen() {
     var stats by remember { mutableStateOf(false) }
     var tutorial by remember { mutableStateOf(false) }
     var units by remember { mutableStateOf(false) }
+    var about by remember { mutableStateOf(false) }
     var region by remember { mutableStateOf(emptyList<Inequality>()) }
     var games by remember { mutableStateOf(false) }
     var keyboardHidden by rememberSaveable { mutableStateOf(false) }
@@ -311,6 +312,8 @@ fun CalculatorScreen() {
                         tutorial = true
                     } else if (title == "单位转换") {
                         units = true
+                    } else if (title == "关于") {
+                        about = true
                     } else if (title != "计算") {
                         Toast.makeText(context, "「$title」功能开发中", Toast.LENGTH_SHORT).show()
                     }
@@ -408,6 +411,7 @@ fun CalculatorScreen() {
             if (stats) StatsView { stats = false }
             if (tutorial) TutorialView { tutorial = false }
             if (units) UnitView { units = false }
+            if (about) AboutView { about = false }
             if (games) GamesView { games = false }
             graph?.let { (l, r) -> GraphView(l, r, editor.plainText()) { graph = null } }
             if (region.isNotEmpty()) {
@@ -756,6 +760,7 @@ private fun NavItem(title: String, iconType: String, selected: Boolean, onClick:
         Box(Modifier.width(30.dp), contentAlignment = Alignment.Center) {
             when (iconType) {
                 "calc" -> NavCanvasIcon("calc", if (selected) Yellow else Color(0xFFCCCCCC))
+                "about" -> Text("ⓘ", color = if (selected) Yellow else Color(0xFFCCCCCC), fontSize = 20.sp)
                 "f" -> Text("f×", color = if (selected) Yellow else Color(0xFFCCCCCC), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 else -> NavCanvasIcon(iconType, if (selected) Yellow else Color(0xFFCCCCCC))
             }
