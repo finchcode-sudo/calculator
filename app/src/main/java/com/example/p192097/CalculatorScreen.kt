@@ -356,7 +356,7 @@ fun CalculatorScreen() {
                     copied = copied,
                     solution = solution,
                     steps = steps,
-                    hasMatrix = remember(version) { SymPy.expression(editor)?.contains("Matrix(") == true },
+                    hasSteps = remember(version) { SymPy.expression(editor)?.let { "Matrix(" in it || "D(" in it } == true },
                     onSteps = { showSteps() },
                     onGraph = { withSides { graph = it } },
                     onRegion = { region = editor.inequalities().orEmpty() },
@@ -488,7 +488,7 @@ private fun DisplayArea(
     copied: String,
     solution: List<String>,
     steps: List<String>,
-    hasMatrix: Boolean,
+    hasSteps: Boolean,
     onSteps: () -> Unit,
     onGraph: () -> Unit,
     onRegion: () -> Unit,
@@ -570,7 +570,7 @@ private fun DisplayArea(
                         IconButton(onClick = onCopy) { TopIcon("copy", Yellow) }
                     }
                 }
-                if (hasMatrix && result.isNotEmpty()) {
+                if (hasSteps && result.isNotEmpty()) {
                     Box(Modifier.padding(top = 14.dp)) { Pill("计算步骤", Color(0xFF26D07C), onSteps) }
                     // 整块一起左右滑
                     Column(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {

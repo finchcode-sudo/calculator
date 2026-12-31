@@ -403,9 +403,94 @@ def _walk(node, out):
     return eval(compile(ast.Expression(node), "<steps>", "eval"))
 
 
-def steps(expr):
-    """矩阵运算的过程，一行一步"""
+def _diff_steps(f, x, out, depth=0):
+    """按求导法则一层层写出过程，返回导数"""
+    d = diff(f, x)
+    v = _text(x)
+
+    def head(g):
+        return "(" + _text(g) + ")′"
+
+    def sub(g):
+        return _diff_steps(g, x, out, depth + 1)
+
+    if x not in f.free_symbols:
+        if depth == 0:
+            out.append(f"常数的导数是 0：{head(f)} = 0")
+        return d
+    if f == x:
+        if depth == 0:
+            out.append(f"{head(f)} = 1")
+        return d
+    if depth > 6:
+        return d
+    if f.is_Add:
+        out.append("和差法则：逐项求导 " + head(f))
+        for t in f.as_ordered_terms():
+            sub(t)
+    elif f.is_Mul:
+        c, rest = f.as_independent(x, as_Add=False)
+        num, den = rest.as_numer_denom()
+        if c != 1:
+            out.append(f"常数因子提出来：{head(f)} = {_text(c)}×{head(rest)}")
+            sub(rest)
+        elif den != 1 and x in den.free_symbols and num != 1:
+            out.append("商的法则：(u/v)′ = (u′v − uv′)/v^2")
+            out.append(f"u = {_text(num)}，v = {_text(den)}")
+            sub(num)
+            sub(den)
+        else:
+            a, b = f.as_ordered_factors()[0], f / f.as_ordered_factors()[0]
+            out.append("乘积法则：(uv)′ = u′v + uv′")
+            out.append(f"u = {_text(a)}，v = {_text(b)}")
+            sub(a)
+            sub(b)
+    elif f.is_Pow:
+        b, e = f.base, f.exp
+        if x not in e.free_symbols:
+            out.append(f"幂函数：(u^n)′ = n·u^(n−1)·u′，u = {_text(b)}，n = {_text(e)}")
+            if b != x:
+                sub(b)
+        elif x not in b.free_symbols:
+            out.append(f"指数函数：(a^u)′ = a^u·ln(a)·u′，a = {_text(b)}，u = {_text(e)}")
+            if e != x:
+                sub(e)
+        else:
+            g = e * log(b)
+            out.append(f"底数和指数都含 {v}，用对数求导：设 y = {_text(f)}")
+            out.append(f"两边取 ln：ln(y) = {_text(g)}")
+            out.append(f"两边对 {v} 求导，左边是 y′/y，右边是 {head(g)}")
+            dg = sub(g)
+            out.append(f"所以 y′ = y×({_text(dg)})")
+    elif len(f.args) == 1:
+        u = f.args[0]
+        t = Symbol("u")
+        outer = diff(f.func(t), t)
+        out.append(f"基本公式：({_text(f.func(t))})′ = {_text(outer)}")
+        if u != x:
+            out.append(f"链式法则：u = {_text(u)}，结果再乘 u′")
+            sub(u)
+    out.append(f"{head(f)} = {_text(simplify(d))}")
+    return d
+
+
+def _derivative_steps(expr):
     out = []
+    for node in ast.walk(ast.parse(expr, mode="eval")):
+        if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "D":
+            f = eval(compile(ast.Expression(node.args[0]), "<d>", "eval"))
+            _diff_steps(f, _var(f), out)
+    return "\n".join(out)
+
+
+def steps(expr):
+    """矩阵运算、求导的过程，一行一步"""
+    out = []
+    if "Matrix(" not in expr:
+        try:
+            return _derivative_steps(expr) or "没有需要计算的步骤"
+        except Exception:
+            return "这一步写不出过程"
     try:
         _walk(ast.parse(expr, mode="eval").body, out)
     except ShapeError:
