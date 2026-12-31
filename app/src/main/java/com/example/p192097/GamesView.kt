@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 
 private val GAMES = listOf(
-    "合成" to "merge", "叠牌消" to "stack", "飞跃" to "fly", "倒水" to "water", "节奏" to "beat",
+    "俄罗斯方块" to "blocks", "合成" to "merge", "叠牌消" to "stack", "飞跃" to "fly", "倒水" to "water", "节奏" to "beat",
     "2048" to "2048", "数独" to "sudoku", "24点" to "24", "扫雷" to "mines", "贪吃蛇" to "snake", "华容道" to "slide"
 )
 
@@ -40,7 +40,7 @@ private val GAMES = listOf(
 @Composable
 internal fun GamesView(onClose: () -> Unit) {
     BackHandler(onBack = onClose)
-    var game by rememberSaveable { mutableStateOf("merge") }
+    var game by rememberSaveable { mutableStateOf("blocks") }
 
     Column(
         Modifier

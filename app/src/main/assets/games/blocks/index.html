@@ -1,0 +1,33 @@
+<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+body{margin:0;background:#222732;color:#fff;font-family:sans-serif;text-align:center;padding:16px}
+button{border:0;border-radius:10px;background:#2f3442;color:#fff;font-size:20px;padding:10px 18px;margin:4px}
+button.on,.go{background:#ffb800;color:#1a1a1a}
+#info{font-size:18px;min-height:28px;margin:8px}
+#board{display:grid;gap:6px;max-width:420px;margin:12px auto}
+body{padding:8px}canvas{background:#171a22;border-radius:8px;max-height:calc(100vh - 170px);touch-action:none}.pad button{padding:12px 14px;margin:3px;touch-action:none}
+</style></head><body>
+<div id="info"></div>
+<canvas id="c" width="220" height="440"></canvas><div class="pad"><button data-k="l">◀</button><button data-k="r">▶</button><button data-k="t">旋转</button><button data-k="d">▼</button><button data-k="x">直落</button></div><button class="go" onclick="start()">重新开始</button>
+<script>
+const $=id=>document.getElementById(id);
+const W=10,H=20,S=22,g=$('c').getContext('2d'),SH=[['1111'],['11','11'],['010','111'],['100','111'],['001','111'],['110','011'],['011','110']],COL=['#4cf','#fd4','#b6f','#48f','#fa4','#f66','#5d6'];
+let board,p,score,lines,over,timer,best=+localStorage.getItem('blocks')||0;
+const fits=(m,x,y)=>m.every((r,j)=>r.every((v,i)=>!v||x+i>=0&&x+i<W&&y+j<H&&!board[y+j]?.[x+i]));
+function spawn(){const k=Math.random()*7|0,m=SH[k].map(r=>[...r].map(Number));p={m,k,x:(W-m[0].length)>>1,y:0};if(!fits(m,p.x,0)){over=true;clearInterval(timer)}}
+function lock(){p.m.forEach((r,j)=>r.forEach((v,i)=>{if(v)board[p.y+j][p.x+i]=p.k+1}));const left=board.filter(r=>r.some(v=>!v)),n=H-left.length;
+board=[...Array(n)].map(()=>Array(W).fill(0)).concat(left);lines+=n;score+=[0,100,300,500,800][n];best=Math.max(best,score);localStorage.setItem('blocks',best);spawn();if(n&&!over)run()}
+function run(){clearInterval(timer);timer=setInterval(()=>act('d'),Math.max(100,700-(lines/5|0)*60))}
+function move(dx,dy){if(!fits(p.m,p.x+dx,p.y+dy))return false;p.x+=dx;p.y+=dy;return true}
+function act(k){if(over)return;if(k==='l')move(-1,0);else if(k==='r')move(1,0);else if(k==='d'){if(!move(0,1))lock()}
+else if(k==='x'){while(move(0,1));lock()}else{const m=p.m[0].map((_,i)=>p.m.map(r=>r[i]).reverse());for(const d of[0,-1,1,-2,2])if(fits(m,p.x+d,p.y)){p.m=m;p.x+=d;break}}draw()}
+function cell(x,y,k){g.fillStyle=COL[k];g.fillRect(x*S+1,y*S+1,S-2,S-2)}
+function draw(){g.clearRect(0,0,220,440);board.forEach((r,y)=>r.forEach((v,x)=>v&&cell(x,y,v-1)));if(!over)p.m.forEach((r,j)=>r.forEach((v,i)=>v&&cell(p.x+i,p.y+j,p.k)));
+$('info').textContent=(over?'结束！':'')+'得分 '+score+'　最高 '+best}
+function start(){board=[...Array(H)].map(()=>Array(W).fill(0));score=lines=0;over=false;spawn();run();draw()}
+let rep;const stop=()=>{clearTimeout(rep);clearInterval(rep)};
+document.querySelectorAll('[data-k]').forEach(b=>{const k=b.dataset.k;b.onpointerdown=()=>{stop();act(k);if('lrd'.includes(k))rep=setTimeout(()=>rep=setInterval(()=>act(k),70),200)};b.onpointerup=b.onpointercancel=b.onpointerleave=stop});
+start();
+</script></body></html>
