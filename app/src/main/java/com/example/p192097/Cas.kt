@@ -49,6 +49,14 @@ internal object Cas {
         }
     }
 
+    suspend fun solveInequalities(context: Context, parts: List<String>): String = withContext(dispatcher) {
+        try {
+            module(context).callAttr("solve_inequalities", *parts.toTypedArray()).toString()
+        } catch (_: Throwable) {
+            "暂时解不出"
+        }
+    }
+
     suspend fun solve(context: Context, left: String, right: String): String = withContext(dispatcher) {
         try {
             module(context).callAttr("solve_equation", left, right).toString()

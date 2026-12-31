@@ -1,12 +1,14 @@
 """SymPy 计算：式子由 Editor.sympy() 生成"""
 import ast
 
+from sympy.solvers.inequalities import solve_univariate_inequality
+
 from sympy.printing.str import StrPrinter
 
 from sympy.matrices.exceptions import NonInvertibleMatrixError, ShapeError
 from sympy.matrices.matrixbase import MatrixBase
 from sympy import (
-    nan, zoo,
+    nan, zoo, FiniteSet, Intersection, Union,
     Abs, E, I, Integer, Integral, Limit, Matrix, Mod, Poly, Product, Rational, S, Sum,
     Symbol, acos, asin, atan, binomial, cos, diff, factorial, factorial2, ff, gcd,
     integrate, lcm, limit, log, oo, pi, product, root, simplify, sin, solve, sqrt,
@@ -495,6 +497,159 @@ def solve_equation(left, right):
                 if numeric is not None and not all(p.is_rational for p in r.as_real_imag()):
                     lines.append("    ≈ " + _text(numeric))
         return "\n".join(lines)
+    except Exception:
+        return "暂时解不出"
+
+
+_OPS = {">": ">", "<": "<", "⩾": "⩾", "⩽": "⩽"}
+_FLIP = {">": "<", "<": ">", "⩾": "⩽", "⩽": "⩾"}
+
+
+def _isolate(e, op, v):
+    """把 e op 0 写成 v op' 界，e 对 v 不是一次或系数不是数时返回 None"""
+    if not e.is_polynomial(v) or Poly(e, v).degree() != 1:
+        return None
+    c = e.coeff(v)
+    if not c.is_number or c == 0:
+        return None
+    return (op if c > 0 else _FLIP[op]), simplify(-(e - c * v) / c)
+
+
+def _span(v, s):
+    """一元解集的写法"""
+    if s == S.EmptySet:
+        return "无解"
+    if s == S.Reals:
+        return str(v) + " 取任意实数"
+    if isinstance(s, Union):
+        return " 或 ".join(_span(v, a) for a in s.args)
+    if isinstance(s, FiniteSet):
+        return " 或 ".join(str(v) + " = " + _text(a) for a in s)
+    lo, hi = s.start, s.end
+    low = "<" if s.left_open else "⩽"
+    high = "<" if s.right_open else "⩽"
+    if lo == -oo:
+        return f"{v} {high} {_text(hi)}"
+    if hi == oo:
+        return f"{v} {'>' if s.left_open else '⩾'} {_text(lo)}"
+    return f"{_text(lo)} {low} {v} {high} {_text(hi)}"
+
+
+def _one_var(v, items):
+    real = Symbol(str(v), real=True)
+    total = S.Reals
+    for e, op in items:
+        e = e.subs(v, real)
+        rel = {">": e > 0, "<": e < 0, "⩾": e >= 0, "⩽": e <= 0}[op]
+        if rel is S.true:
+            continue
+        if rel is S.false:
+            return "无解"
+        total = Intersection(total, solve_univariate_inequality(rel, real, relational=False))
+    return _span(v, total)
+
+
+def _pieces(lows, highs, xs, x, y):
+    """y 的下界、上界都是一次式时，按 x 分段写出取值范围"""
+    lines = [b for b in lows + highs]
+    cuts = set()
+    for i, (a, _) in enumerate(lines):
+        for b, _ in lines[i + 1:]:
+            if a != b:
+                cuts.update(solve(a - b, x))
+    for _, bound in xs:
+        cuts.add(bound)
+    cuts = sorted(cuts, key=lambda c: float(c))
+    edges = [-oo] + cuts + [oo]
+    parts = []
+    for left, right in zip(edges, edges[1:]):
+        if left == -oo and right == oo:
+            mid = S.Zero
+        elif left == -oo:
+            mid = right - 1
+        elif right == oo:
+            mid = left + 1
+        else:
+            mid = (left + right) / 2
+        if not all(bool({">": mid > b, "<": mid < b, "⩾": mid >= b, "⩽": mid <= b}[op]) for op, b in xs):
+            continue
+        low = max(lows, key=lambda t: t[0].subs(x, mid)) if lows else None
+        high = min(highs, key=lambda t: t[0].subs(x, mid)) if highs else None
+        if low and high and low[0].subs(x, mid) >= high[0].subs(x, mid):
+            continue
+        if low and high:
+            a = "⩽" if low[1] == "⩾" else "<"
+            text = f"{_text(low[0])} {a} y {high[1]} {_text(high[0])}"
+        elif low:
+            text = f"y {low[1]} {_text(low[0])}"
+        elif high:
+            text = f"y {high[1]} {_text(high[0])}"
+        else:
+            text = "y 取任意实数"
+        if parts and parts[-1][2] == text and parts[-1][1] == left:
+            parts[-1][1] = right
+        else:
+            parts.append([left, right, text])
+    def holds(px):
+        """分段端点处是否还有解"""
+        ok = {">": lambda a, b: a > b, "<": lambda a, b: a < b, "⩾": lambda a, b: a >= b, "⩽": lambda a, b: a <= b}
+        if not all(bool(ok[op](px, b)) for op, b in xs):
+            return False
+        lo = [(b.subs(x, px), op) for b, op in lows]
+        hi = [(b.subs(x, px), op) for b, op in highs]
+        if not lo or not hi:
+            return True
+        a, b = max(v for v, _ in lo), min(v for v, _ in hi)
+        if a < b:
+            return True
+        return a == b and all(op == "⩾" for v, op in lo if v == a) and all(op == "⩽" for v, op in hi if v == b)
+
+    out = []
+    for left, right, text in parts:
+        if left == -oo and right == oo:
+            out.append(text)
+        elif left == -oo:
+            out.append(f"x {'⩽' if holds(right) else '<'} {_text(right)} 时：{text}")
+        elif right == oo:
+            out.append(f"x {'⩾' if holds(left) else '>'} {_text(left)} 时：{text}")
+        else:
+            a = "⩽" if holds(left) else "<"
+            b = "⩽" if holds(right) else "<"
+            out.append(f"{_text(left)} {a} x {b} {_text(right)} 时：{text}")
+    return out or ["无解"]
+
+
+def solve_inequalities(*parts):
+    """parts 依次是每个不等式的左边、不等号、右边"""
+    try:
+        items = [(simplify(eval(parts[i]) - eval(parts[i + 2])), _OPS[parts[i + 1]]) for i in range(0, len(parts), 3)]
+        x, y = Symbol("x"), Symbol("y")
+        used = set().union(*[e.free_symbols for e, _ in items])
+        if used - {x, y}:
+            return "含字母系数的不等式暂时解不了"
+        if len(used) < 2:
+            v = next(iter(used), x)
+            return _one_var(v, items)
+        lows, highs, xs, lines, linear = [], [], [], [], True
+        for e, op in items:
+            v = y if y in e.free_symbols else x
+            got = _isolate(e, op, v)
+            if got is None:
+                return "只能解一次不等式组，看图像"
+            op2, bound = got
+            lines.append(f"{v} {op2} {_text(bound)}")
+            if v == x:
+                xs.append((op2, bound))
+                continue
+            if bound.free_symbols and (not bound.is_polynomial(x) or Poly(bound, x).degree() != 1):
+                linear = False
+            (lows if op2 in (">", "⩾") else highs).append((bound, op2))
+        if not linear:
+            return "\n".join(lines)
+        answer = _pieces(lows, highs, xs, x, y)
+        if len(items) > 1:
+            answer = ["化简："] + lines + ["解集："] + answer
+        return "\n".join(answer)
     except Exception:
         return "暂时解不出"
 

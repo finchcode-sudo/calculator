@@ -38,6 +38,14 @@ internal object SymPy {
         }
     }
 
+    /** 不等式组：依次是每行的左边、不等号、右边 */
+    fun inequalities(editor: Editor): List<String>? = attempt {
+        editor.lines().filter { it.isNotEmpty() }.flatMap { line ->
+            val at = line.indexOfFirst { it is Atom && it.show in listOf(">", "<", "⩾", "⩽") }
+            listOf(items(line.take(at)), (line[at] as Atom).show, items(line.drop(at + 1)))
+        }
+    }
+
     /** 只有微积分结构或含字母时才需要 SymPy */
     fun needed(s: Seq): Boolean = s.items.any { n ->
         when (n) {

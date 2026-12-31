@@ -190,6 +190,22 @@ fun CalculatorScreen() {
             }
         }
     }
+    fun solveInequality() {
+        val parts = SymPy.inequalities(editor)
+        if (parts == null) {
+            Toast.makeText(context, "请先填写系数", Toast.LENGTH_SHORT).show()
+            return
+        }
+        solution = listOf(BUSY)
+        val asked = version
+        scope.launch {
+            val answer = Cas.solveInequalities(context, parts)
+            if (asked == version) {
+                solution = answer.split("\n")
+                record(answer)
+            }
+        }
+    }
     fun withSides(block: (Pair<String, String>) -> Unit) {
         var sides = editor.sides() ?: return
         if ('?' in sides.first || '?' in sides.second) {
@@ -341,6 +357,7 @@ fun CalculatorScreen() {
                     onSteps = { showSteps() },
                     onGraph = { withSides { graph = it } },
                     onRegion = { region = editor.inequalities().orEmpty() },
+                    onSolveRegion = { solveInequality() },
                     onSolve = { solveEquation() },
                     onArea = { showArea() }
                 )
@@ -471,6 +488,7 @@ private fun DisplayArea(
     onSteps: () -> Unit,
     onGraph: () -> Unit,
     onRegion: () -> Unit,
+    onSolveRegion: () -> Unit,
     onSolve: () -> Unit,
     onArea: () -> Unit
 ) {
@@ -514,7 +532,13 @@ private fun DisplayArea(
                     }
                 }
                 if (editor.inequalities() != null) {
-                    Box(Modifier.padding(top = 14.dp)) { Pill("绘制图像", Color(0xFF26D07C), onRegion) }
+                    Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Pill("绘制图像", Color(0xFF26D07C), onRegion)
+                        Pill("求解不等式", Color(0xFFFF6BF0), onSolveRegion)
+                    }
+                    solution.forEach {
+                        RichLine(it, 20.sp, TextSoft, Modifier.fillMaxWidth().padding(top = 8.dp))
+                    }
                 }
                 if (editor.definite() != null) {
                     Box(Modifier.padding(top = 14.dp)) { Pill("定积分", Color(0xFF26D07C), onArea) }
