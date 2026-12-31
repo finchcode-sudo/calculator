@@ -6,6 +6,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,9 +30,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 
-private val GAMES = listOf("2048" to "2048", "数独" to "sudoku")
+private val GAMES = listOf(
+    "2048" to "2048", "数独" to "sudoku", "24点" to "24", "扫雷" to "mines", "贪吃蛇" to "snake", "华容道" to "slide"
+)
 
-/** 数字游戏：开源网页版打包在 assets/games 里，离线运行（许可证在各自目录） */
+/** 数字游戏：网页游戏打包在 assets/games 里，离线运行（第三方的许可证在各自目录） */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 internal fun GamesView(onClose: () -> Unit) {
@@ -51,7 +55,10 @@ internal fun GamesView(onClose: () -> Unit) {
                 fontSize = 26.sp,
                 modifier = Modifier.align(Alignment.CenterStart).clickable { onClose() }.padding(horizontal = 16.dp, vertical = 8.dp)
             )
-            Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+            Row(
+                Modifier.align(Alignment.Center).padding(start = 56.dp).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 GAMES.forEach { (title, id) ->
                     Text(
                         title,

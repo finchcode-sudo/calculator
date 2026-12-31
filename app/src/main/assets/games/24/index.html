@@ -1,0 +1,33 @@
+<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+body{margin:0;background:#222732;color:#fff;font-family:sans-serif;text-align:center;padding:16px}
+button{border:0;border-radius:10px;background:#2f3442;color:#fff;font-size:20px;padding:10px 18px;margin:4px}
+button.on,.go{background:#ffb800;color:#1a1a1a}
+#info{font-size:18px;min-height:28px;margin:8px}
+#board{display:grid;gap:6px;max-width:420px;margin:12px auto}
+#cards button{width:104px;height:104px;margin:8px;font-size:28px}#cards{max-width:260px;margin:12px auto}#ops button{width:64px;font-size:26px}
+</style></head><body>
+<div id="info"></div>
+<div id="cards"></div><div id="ops"></div><div><button onclick="reset()">重来</button><button onclick="hint()">答案</button><button class="go" onclick="start()">换一题</button></div>
+<script>
+const $=id=>document.getElementById(id);
+let init,list,sel,op;
+const OPS={'+':(a,b)=>a+b,'−':(a,b)=>a-b,'×':(a,b)=>a*b,'÷':(a,b)=>a/b};
+function solve(l){if(l.length===1)return Math.abs(l[0].v-24)<1e-6?l[0].s:null;
+for(let i=0;i<l.length;i++)for(let j=0;j<l.length;j++){if(i===j)continue;const rest=l.filter((_,k)=>k!==i&&k!==j);
+for(const o in OPS){if(o==='÷'&&Math.abs(l[j].v)<1e-9)continue;const r=solve([...rest,{v:OPS[o](l[i].v,l[j].v),s:'('+l[i].s+o+l[j].s+')'}]);if(r)return r}}return null}
+const card=n=>({v:n,s:''+n});
+function fmt(v){for(let d=1;d<=2000;d++){const n=v*d;if(Math.abs(n-Math.round(n))<1e-7)return d===1?''+Math.round(v):Math.round(n)+'/'+d}return v.toFixed(2)}
+function start(){do init=[0,0,0,0].map(()=>1+(Math.random()*13|0));while(!solve(init.map(card)));reset()}
+function reset(){list=init.map(card);sel=op=null;draw('用这 4 个数算出 24')}
+function hint(){$('info').textContent=solve(init.map(card)).slice(1,-1)+' = 24'}
+function pick(i){if(sel===null||op===null||sel===i){sel=sel===i?null:i;return draw()}
+const a=list[sel],b=list[i];if(op==='÷'&&Math.abs(b.v)<1e-9)return draw('除数不能为 0');
+const n={v:OPS[op](a.v,b.v),s:'('+a.s+op+b.s+')'},at=Math.min(sel,i);list=list.filter((_,k)=>k!==sel&&k!==i);list.splice(at,0,n);sel=list.length>1?at:null;op=null;
+draw(list.length===1?(Math.abs(n.v-24)<1e-6?'答对了！':'结果不是 24，点重来'):'')}
+function draw(t){const c=$('cards');c.innerHTML='';list.forEach((x,i)=>{const e=document.createElement('button');e.textContent=fmt(x.v);if(i===sel)e.className='on';e.onclick=()=>pick(i);c.appendChild(e)});
+const o=$('ops');o.innerHTML='';for(const k in OPS){const e=document.createElement('button');e.textContent=k;if(k===op)e.className='on';e.onclick=()=>{op=k;draw()};o.appendChild(e)}if(t!==undefined)$('info').textContent=t}
+start();
+</script></body></html>

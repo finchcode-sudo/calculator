@@ -1,0 +1,26 @@
+<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+body{margin:0;background:#222732;color:#fff;font-family:sans-serif;text-align:center;padding:16px}
+button{border:0;border-radius:10px;background:#2f3442;color:#fff;font-size:20px;padding:10px 18px;margin:4px}
+button.on,.go{background:#ffb800;color:#1a1a1a}
+#info{font-size:18px;min-height:28px;margin:8px}
+#board{display:grid;gap:6px;max-width:420px;margin:12px auto}
+#board{grid-template-columns:repeat(9,1fr);gap:3px}#board button{margin:0;padding:0;aspect-ratio:1;font-size:18px;border-radius:5px}#board button.open{background:#171a22}
+</style></head><body>
+<div id="info"></div>
+<div id="board"></div><button id="flag">插旗</button><button class="go" onclick="start()">新游戏</button>
+<script>
+const $=id=>document.getElementById(id);
+const N=9,M=10;let mine,open,flag,over,flagMode=false;
+const near=i=>{const r=i/N|0,c=i%N,a=[];for(let y=-1;y<2;y++)for(let x=-1;x<2;x++){const p=r+y,q=c+x;if((x||y)&&p>=0&&p<N&&q>=0&&q<N)a.push(p*N+q)}return a};
+function start(){mine=null;open=new Set();flag=new Set();over='';draw()}
+function place(first){const safe=[first,...near(first)];mine=new Set();while(mine.size<M){const i=Math.random()*N*N|0;if(!safe.includes(i))mine.add(i)}}
+function dig(i){if(open.has(i)||flag.has(i))return;open.add(i);if(mine.has(i)){over='踩雷了';return}if(!near(i).some(j=>mine.has(j)))near(i).forEach(dig)}
+function tap(i){if(over)return;if(flagMode){if(!open.has(i))flag.has(i)?flag.delete(i):flag.add(i)}else if(!flag.has(i)){if(!mine)place(i);dig(i);if(!over&&open.size===N*N-M)over='胜利！'}draw()}
+function draw(){const b=$('board');b.innerHTML='';for(let i=0;i<N*N;i++){const e=document.createElement('button');
+if(over&&mine.has(i))e.textContent='💣';else if(open.has(i)){e.className='open';const n=near(i).filter(j=>mine.has(j)).length;if(n){e.textContent=n;e.style.color=['','#6cf','#6e6','#f77','#c9f','#fa5','#5dd','#fff','#aaa'][n]}}else if(flag.has(i))e.textContent='🚩';
+e.onclick=()=>tap(i);b.appendChild(e)}$('info').textContent=over||'剩余雷数 '+(M-flag.size)}
+$('flag').onclick=()=>{flagMode=!flagMode;$('flag').className=flagMode?'on':''};start();
+</script></body></html>
