@@ -82,7 +82,7 @@ internal object GraphMath {
     }
 
     /** 图例用：去掉多余括号，返回文字和上标区间 */
-    fun legend(label: String) = superscripts(label.replace(Regex("\\((\\w+)\\)"), "$1"))
+    fun legend(label: String) = superscripts(label.replace(Regex("(?<!\\^)\\((\\w+)\\)"), "$1"))
 
     /** 把 ^2、^(n+1) 换成上标：返回去掉 ^ 的文字和上标区间 */
     fun superscripts(s: String): Pair<String, List<IntRange>> {
@@ -109,7 +109,9 @@ internal object GraphMath {
                 to = minOf(j, s.length)
                 j++
             } else {
-                while (j < s.length && s[j].isLetterOrDigit()) j++
+                // 没括号的指数只能是一串数字或一个字母：x^4y 是 x⁴·y
+                if (j < s.length && s[j].isDigit()) while (j < s.length && s[j].isDigit()) j++
+                else if (j < s.length && s[j].isLetter()) j++
                 from = i + 1
                 to = j
             }
