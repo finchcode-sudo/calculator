@@ -424,9 +424,10 @@ object Evaluator {
         }
         val x = toDouble(v)
         return when (f) {
-            "sin" -> approx(sin(x))
-            "cos" -> approx(cos(x))
-            "tan" -> approx(tan(x))
+            "sin" -> approx(snap(sin(x), x))
+            "cos" -> approx(snap(cos(x), x))
+            "tan" -> if (snap(cos(x), x) == 0.0) throw Undefined("tan 90°、270° 这类角没有值")
+                else approx(snap(tan(x), x))
             "asin" -> if (abs(x) > 1) throw Undefined("arcsin 里的数要在 −1 到 1 之间") else approx(asin(x))
             "acos" -> if (abs(x) > 1) throw Undefined("arccos 里的数要在 −1 到 1 之间") else approx(acos(x))
             "atan" -> approx(atan(x))
@@ -447,6 +448,9 @@ object Evaluator {
             else -> null
         }
     }
+
+    /** π 只能取近似值，把 sin 180°、cos 90° 这种误差归零 */
+    private fun snap(r: Double, x: Double) = if (abs(r) < 1e-12 && abs(x) > 1e-6) 0.0 else r
 
     /** 排列 A(n,k) 与组合 C(n,k)，n 是下标、k 是上标 */
     private fun choose(a: Value, b: Value, comb: Boolean): Value? {
