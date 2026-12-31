@@ -103,7 +103,6 @@ private val DrawerBg: Color get() = if (UiTheme.isLight) Color(0xFFFFFFFF) else 
 
 private val NAV_ITEMS = listOf(
     "计算" to "calc", "教程" to "book", "单位转换" to "convert",
-    "数游戏" to "game",
     "日期计算" to "date", "算法管理" to "algo", "自定义函数管理" to "f", "设置" to "settings"
 )
 
@@ -293,8 +292,6 @@ fun CalculatorScreen() {
                     scope.launch { drawerState.close() }
                     if (title == "教程") {
                         tutorial = true
-                    } else if (title == "数游戏") {
-                        games = true
                     } else if (title == "单位转换") {
                         units = true
                     } else if (title != "计算") {
@@ -318,7 +315,7 @@ fun CalculatorScreen() {
                     onToggleVibrate = { vibrateOn = !vibrateOn },
                     onToggleTheme = { toggleTheme() },
                     onHistory = { vibrate(); showHistory = true },
-                    onMath = { Toast.makeText(context, "功能开发中", Toast.LENGTH_SHORT).show() }
+                    onMath = { vibrate(); games = true }
                 )
                 DisplayArea(
                     modifier = Modifier.weight(1f),
@@ -865,12 +862,6 @@ private fun NavCanvasIcon(type: String, color: Color) {
                     topLeft = Offset(s * 0.1f, s * 0.15f), size = Size(s * 0.4f, s * 0.7f), style = st)
                 drawArc(color, startAngle = -90f, sweepAngle = 180f, useCenter = false,
                     topLeft = Offset(s * 0.5f, s * 0.15f), size = Size(s * 0.4f, s * 0.7f), style = st)
-            }
-            "game" -> {
-                // 四宫格
-                listOf(0.16f to 0.16f, 0.54f to 0.16f, 0.16f to 0.54f, 0.54f to 0.54f).forEach { (x, y) ->
-                    drawRoundRect(color, Offset(s * x, s * y), Size(s * 0.3f, s * 0.3f), CornerRadius(s * 0.05f), style = st)
-                }
             }
             "convert" -> {
                 drawArc(color, startAngle = 40f, sweepAngle = 160f, useCenter = false,
