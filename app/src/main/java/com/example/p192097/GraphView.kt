@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -54,6 +55,7 @@ internal fun GraphView(
     right: String,
     label: String,
     shade: Pair<Double, Double>? = null, // 定积分区间，曲线和 x 轴之间涂色
+    region: List<Inequality> = emptyList(), // 不等式组：涂出同时满足的区域
     onClose: () -> Unit
 ) {
     BackHandler(onBack = onClose)
@@ -62,13 +64,16 @@ internal fun GraphView(
     val explicit = remember(left, right) {
         if (left == "y" && !right.contains('y')) Evaluator.compile(right) else null
     }
+    val bands = remember(region) {
+        region.mapNotNull { q -> Evaluator.compile(q.difference)?.let { q to it } }
+    }
     var scale by remember { mutableStateOf(0f) } // 每单位像素
     var origin by remember { mutableStateOf(Offset.Zero) } // 原点相对中心的偏移
     var visible by remember { mutableStateOf(true) }
     val title = remember(label) {
         val (text, sups) = GraphMath.legend(label)
         buildAnnotatedString {
-            append("1.  $text   (−∞ ≤ x ≤ ∞)")
+            append(if (region.isEmpty()) "1.  $text   (−∞ ≤ x ≤ ∞)" else "1.  $text")
             sups.forEach {
                 addStyle(SpanStyle(fontSize = 13.sp, baselineShift = BaselineShift.Superscript), it.first + 4, it.last + 5)
             }
@@ -134,7 +139,12 @@ internal fun GraphView(
             val s = if (scale == 0f) size.width / 24f else scale
             val o = center + origin
             drawAxes(s, o, grid, axis)
-            if (visible) {
+            if (visible && bands.isNotEmpty()) {
+                drawRegion(s, o, bands)
+                // 严格不等号的边界画虚线
+                bands.forEach { (q, g) -> drawImplicit(s, o, g, q.strict) }
+            }
+            if (visible && region.isEmpty()) {
                 if (explicit != null && shade != null) drawArea(s, o, explicit, shade)
                 if (explicit != null) drawExplicit(s, o, explicit) else if (f != null) drawImplicit(s, o, f)
                 if (f != null) drawMarks(s, o, f)
@@ -257,8 +267,31 @@ private fun DrawScope.drawArea(s: Float, o: Offset, f: (Double, Double) -> Doubl
     }
 }
 
+private fun DrawScope.drawRegion(s: Float, o: Offset, bands: List<Pair<Inequality, (Double, Double) -> Double>>) {
+    val cell = 8f
+    var top = 0f
+    while (top < size.height) {
+        val y = ((o.y - top - cell / 2) / s).toDouble()
+        var from = -1f
+        var left = 0f
+        while (left <= size.width + cell) {
+            val x = ((left + cell / 2 - o.x) / s).toDouble()
+            val inside = left <= size.width && bands.all { (q, f) -> f(x, y).let { if (q.greater) it > 0 else it < 0 } }
+            // 同一行连续的格子合成一条，避免拼缝
+            if (inside && from < 0) from = left
+            if (!inside && from >= 0) {
+                drawRect(CurveRed.copy(alpha = 0.3f), Offset(from, top), Size(left - from, cell))
+                from = -1f
+            }
+            left += cell
+        }
+        top += cell
+    }
+}
+
 /** 圆锥曲线等隐式方程：在网格上找 F=0 的过零点 */
-private fun DrawScope.drawImplicit(s: Float, o: Offset, f: (Double, Double) -> Double) {
+private fun DrawScope.drawImplicit(s: Float, o: Offset, f: (Double, Double) -> Double, dashed: Boolean = false) {
+    var n = 0
     val cell = 8f
     val nx = (size.width / cell).toInt() + 1
     val ny = (size.height / cell).toInt() + 1
@@ -284,7 +317,7 @@ private fun DrawScope.drawImplicit(s: Float, o: Offset, f: (Double, Double) -> D
             cross(v[i][j + 1], v[i][j], d, a)
             var k = 0
             while (k + 1 < pts.size) {
-                drawLine(CurveRed, pts[k], pts[k + 1], 3.dp.toPx(), StrokeCap.Round)
+                if (!dashed || n++ / 2 % 2 == 0) drawLine(CurveRed, pts[k], pts[k + 1], 3.dp.toPx(), StrokeCap.Round)
                 k += 2
             }
         }

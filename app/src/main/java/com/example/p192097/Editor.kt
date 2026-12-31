@@ -15,6 +15,9 @@ internal sealed class Node
 /** show：屏幕上显示的字符；code：交给求值器的内容 */
 internal class Atom(val show: String, val code: String = show) : Node()
 
+/** difference 是左边减右边 */
+data class Inequality(val difference: String, val greater: Boolean, val strict: Boolean)
+
 /** 带分数：整数紧跟着数字分数时是相加（4½ = 4+½），不是相乘 */
 internal fun mixed(list: List<Node>): List<Node> {
     fun digit(n: Node?) = n is Atom && n.show.length == 1 && n.show[0] in '0'..'9'
@@ -307,6 +310,22 @@ internal class Editor {
     }
 
     /** 至少两行且每行一个等号 */
+    /** 一行一个不等式（含 x 或 y）时返回每个不等式，否则 null */
+    fun inequalities(): List<Inequality>? {
+        val rows = lines().filter { it.isNotEmpty() }
+        if (rows.isEmpty()) return null
+        return rows.map { line ->
+            val at = line.indices.filter { (line[it] as? Atom)?.show in listOf(">", "<", "⩾", "⩽") }
+            if (at.size != 1 || line.any { it is Atom && it.show == "=" }) return null
+            val op = (line[at[0]] as Atom).show
+            val l = code(Seq().also { it.items.addAll(line.take(at[0])) })
+            val r = code(Seq().also { it.items.addAll(line.drop(at[0] + 1)) })
+            val used = plain(Seq().also { it.items.addAll(line) })
+            if (l.isEmpty() || r.isEmpty() || ('x' !in used && 'y' !in used)) return null
+            Inequality("($l)-($r)", greater = op == ">" || op == "⩾", strict = op == ">" || op == "<")
+        }
+    }
+
     fun isSystem(): Boolean {
         val l = lines()
         return l.size > 1 && l.all { line -> line.count { it is Atom && it.show == "=" } == 1 }

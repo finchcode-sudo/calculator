@@ -138,6 +138,7 @@ fun CalculatorScreen() {
     var stats by remember { mutableStateOf(false) }
     var tutorial by remember { mutableStateOf(false) }
     var units by remember { mutableStateOf(false) }
+    var region by remember { mutableStateOf(emptyList<Inequality>()) }
     var games by remember { mutableStateOf(false) }
     var keyboardHidden by rememberSaveable { mutableStateOf(false) }
     var graph by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -339,6 +340,7 @@ fun CalculatorScreen() {
                     hasMatrix = remember(version) { SymPy.expression(editor)?.contains("Matrix(") == true },
                     onSteps = { showSteps() },
                     onGraph = { withSides { graph = it } },
+                    onRegion = { region = editor.inequalities().orEmpty() },
                     onSolve = { solveEquation() },
                     onArea = { showArea() }
                 )
@@ -391,6 +393,9 @@ fun CalculatorScreen() {
             if (units) UnitView { units = false }
             if (games) GamesView { games = false }
             graph?.let { (l, r) -> GraphView(l, r, editor.plainText()) { graph = null } }
+            if (region.isNotEmpty()) {
+                GraphView("y", "0", editor.plainText().replace("\n", "，"), region = region) { region = emptyList() }
+            }
             area?.let { (body, range, title) -> GraphView("y", body, title, range) { area = null } }
             // 抽屉打开时：点击空白区域（抽屉外）关闭抽屉
             if (drawerState.isOpen) {
@@ -465,6 +470,7 @@ private fun DisplayArea(
     hasMatrix: Boolean,
     onSteps: () -> Unit,
     onGraph: () -> Unit,
+    onRegion: () -> Unit,
     onSolve: () -> Unit,
     onArea: () -> Unit
 ) {
@@ -506,6 +512,9 @@ private fun DisplayArea(
                     solution.forEach {
                         RichLine(it, 20.sp, TextSoft, Modifier.fillMaxWidth().padding(top = 8.dp))
                     }
+                }
+                if (editor.inequalities() != null) {
+                    Box(Modifier.padding(top = 14.dp)) { Pill("绘制图像", Color(0xFF26D07C), onRegion) }
                 }
                 if (editor.definite() != null) {
                     Box(Modifier.padding(top = 14.dp)) { Pill("定积分", Color(0xFF26D07C), onArea) }
