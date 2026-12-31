@@ -44,6 +44,9 @@ object Evaluator {
 
     class TooBig : RuntimeException()
 
+    /** 数学上没有定义，message 是原因 */
+    class Undefined(reason: String) : RuntimeException(reason)
+
     /** 精确结果的上限，约 1.2 万位十进制 */
     private const val MAX_BITS = 40_000
 
@@ -57,6 +60,8 @@ object Evaluator {
         return try {
             evalRpn(rpn)
         } catch (e: TooBig) {
+            throw e
+        } catch (e: Undefined) {
             throw e
         } catch (e: Exception) {
             null
@@ -88,6 +93,7 @@ object Evaluator {
     private val FUNC2 = setOf("log", "mod", "gcd", "lcm", "min", "max", "perm", "comb")
 
     private const val E = 2.718281828459045
+    private const val LOG_ARG = "对数的真数要大于 0"
 
     // ---------- 预处理 ----------
 
@@ -332,7 +338,7 @@ object Evaluator {
                 "+" -> rat(l + r, a.d * b.d)
                 "-" -> rat(l - r, a.d * b.d)
                 "*" -> rat(a.n * b.n, a.d * b.d)
-                "/", ":" -> if (b.n.signum() == 0) null else rat(l, a.d * b.n)
+                "/", ":" -> if (b.n.signum() == 0) throw Undefined("除数不能为 0") else rat(l, a.d * b.n)
                 ">" -> bool(l > r)
                 "<" -> bool(l < r)
                 ">=" -> bool(l >= r)
@@ -346,7 +352,7 @@ object Evaluator {
             "+" -> approx(x + y)
             "-" -> approx(x - y)
             "*" -> approx(x * y)
-            "/", ":" -> if (y == 0.0) null else approx(x / y)
+            "/", ":" -> if (y == 0.0) throw Undefined("除数不能为 0") else approx(x / y)
             ">" -> approx(if (x > y) 1.0 else 0.0)
             "<" -> approx(if (x < y) 1.0 else 0.0)
             ">=" -> approx(if (x >= y) 1.0 else 0.0)
@@ -389,7 +395,7 @@ object Evaluator {
                 "floor" -> return int(floorInt(v.n, v.d))
                 "ceil" -> return int(floorInt(v.n.negate(), v.d).negate())
                 "sqrt" -> {
-                    if (v.n.signum() < 0) return null
+                    if (v.n.signum() < 0) throw Undefined("负数不能开平方")
                     val n = isqrt(v.n)
                     val d = isqrt(v.d)
                     if (n * n == v.n && d * d == v.d) return rat(n, d)
@@ -424,17 +430,19 @@ object Evaluator {
             "asin" -> approx(asin(x))
             "acos" -> approx(acos(x))
             "atan" -> approx(atan(x))
-            "ln" -> if (x <= 0) null else approx(ln(x))
-            "lg" -> if (x <= 0) null else approx(log10(x))
-            "log2" -> if (x <= 0) null else approx(log2(x))
-            "sqrt" -> if (x < 0) null else approx(sqrt(x))
+            "ln" -> if (x <= 0) throw Undefined(LOG_ARG) else approx(ln(x))
+            "lg" -> if (x <= 0) throw Undefined(LOG_ARG) else approx(log10(x))
+            "log2" -> if (x <= 0) throw Undefined(LOG_ARG) else approx(log2(x))
+            "sqrt" -> if (x < 0) throw Undefined("负数不能开平方") else approx(sqrt(x))
             "abs" -> approx(abs(x))
             "floor" -> approx(floor(x))
             "ceil" -> approx(ceil(x))
             "exp" -> approx(exp(x))
             "log" -> {
                 val base = toDouble(a[1])
-                if (x <= 0 || base <= 0 || base == 1.0) null else approx(ln(x) / ln(base))
+                if (x <= 0) throw Undefined(LOG_ARG)
+                if (base <= 0 || base == 1.0) throw Undefined("对数的底数要大于 0 且不等于 1")
+                else approx(ln(x) / ln(base))
             }
             else -> null
         }

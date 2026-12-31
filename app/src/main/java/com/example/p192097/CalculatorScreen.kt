@@ -211,6 +211,8 @@ fun CalculatorScreen() {
             Evaluator.evaluate(code)?.let { Evaluator.toDouble(it) }
         } catch (e: Evaluator.TooBig) {
             null
+        } catch (e: Evaluator.Undefined) {
+            null
         }
         val a = bound(lower)
         val b = bound(upper)
@@ -257,10 +259,10 @@ fun CalculatorScreen() {
                 // 结果太长时只在下方显示，不回填到算式里
                 val r = resultOf(expression())
                 val answer = r.ifEmpty { result }
-                if (answer.isNotEmpty() && answer != BUSY) record(answer)
+                if (answer.isNotEmpty() && answer != BUSY && !answer.startsWith(UNDEFINED)) record(answer)
                 if (r.isEmpty()) {
                     insertEquals()
-                } else if (r.length <= 30 && r != TOO_BIG) {
+                } else if (r.length <= 30 && r != TOO_BIG && !r.startsWith(UNDEFINED)) {
                     clear()
                     r.replace(", ", "").forEach { insertAtom(it.toString()) }
                 }
@@ -523,7 +525,7 @@ private fun DisplayArea(
                             }
                         } else {
                             Text(
-                                mathText("=$result"),
+                                mathText(if (result.startsWith(UNDEFINED)) result else "=$result"),
                                 color = TextSoft,
                                 fontSize = 28.sp,
                                 lineHeight = 33.sp,
@@ -939,7 +941,11 @@ private fun resultOf(expr: String): String = try {
     Evaluator.evaluate(expr)?.let { Evaluator.format(it, ", ") } ?: ""
 } catch (e: Evaluator.TooBig) {
     TOO_BIG
+} catch (e: Evaluator.Undefined) {
+    UNDEFINED + e.message
 }
+
+private const val UNDEFINED = "无意义："
 
 /** 结果里的 ^ 指数排成上标 */
 internal fun mathText(raw: String): AnnotatedString {
