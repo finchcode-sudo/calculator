@@ -9,7 +9,7 @@ from sympy.matrices.exceptions import NonInvertibleMatrixError, ShapeError
 from sympy.matrices.matrixbase import MatrixBase
 from sympy import (
     nan, zoo, FiniteSet, Intersection, Union,
-    Abs, E, I, Integer, Integral, Limit, Matrix, Mod, Poly, Product, Rational, S, Sum,
+    Abs, E, Float, I, Integer, Integral, Limit, Matrix, Mod, Poly, Product, Rational, S, Sum,
     Symbol, acos, asin, atan, binomial, cos, diff, factorial, factorial2, ff, gcd,
     integrate, lcm, limit, log, oo, pi, product, root, simplify, sin, solve, sqrt,
     summation, tan,
@@ -654,6 +654,71 @@ def solve_inequalities(*parts):
         return "暂时解不出"
 
 
+def _real_system(eqs, names):
+    """solve 解不出时：两个方程消去 y，对 x 数值找实根"""
+    x, y = Symbol("x"), Symbol("y")
+    if len(eqs) != 2 or set(names) != {x, y}:
+        return None
+    for i in (0, 1):
+        e = eqs[i]
+        if not (e.is_polynomial(y) and Poly(e, y).degree() == 1 and e.coeff(y).is_number):
+            continue
+        c = e.coeff(y)
+        f = -(e - c * y) / c
+        g = eqs[1 - i].subs(y, f)
+        if g.free_symbols != {x}:
+            return None
+
+        def at(t):
+            try:
+                v = complex(g.evalf(20, subs={x: t}))
+            except Exception:
+                return None
+            return v.real if abs(v.imag) < 1e-12 and v.real == v.real else None
+
+        # 正负两侧按对数间隔取点，靠近 0 处也能取到
+        side = [10 ** (k / 40) for k in range(-320, 81)]
+        pts = sorted([-t for t in side] + [0] + side)
+        roots, prev = [], None
+        for t in pts:
+            v = at(t)
+            if v is None:
+                prev = None
+                continue
+            r = None
+            if v == 0:
+                r = t
+            elif prev and prev[1] * v < 0:
+                a, b, va = prev[0], t, prev[1]
+                for _ in range(60):
+                    m = (a + b) / 2
+                    vm = at(m)
+                    if vm is None:
+                        break
+                    if va * vm <= 0:
+                        b = m
+                    else:
+                        a, va = m, vm
+                m = (a + b) / 2
+                # 跨过间断点的变号不算根
+                if at(m) is not None and abs(at(m)) < 1e-6:
+                    r = m
+            if r is not None and not any(abs(r - s) < 1e-9 * max(1, abs(r)) for s in roots):
+                roots.append(r)
+            prev = (t, v)
+        if not roots:
+            return "无实数解"
+        lines = []
+        for k, r in enumerate(roots[:8]):
+            if len(roots) > 1:
+                lines.append("第 " + str(k + 1) + " 组")
+            yv = f.evalf(12, subs={x: r}, chop=True)
+            lines.append("x ≈ " + _text(Float(r, 15).evalf(10)))
+            lines.append("y ≈ " + _text(yv.evalf(10)))
+        return "\n".join(lines)
+    return None
+
+
 def solve_system(*sides):
     """sides 依次是每个方程的左、右两边"""
     try:
@@ -665,7 +730,10 @@ def solve_system(*sides):
         names = [s for s in names if str(s) in ("x", "y", "z")] or names
         if not names:
             return "任意值都是解"
-        sols = solve(eqs, names, dict=True)
+        try:
+            sols = solve(eqs, names, dict=True)
+        except NotImplementedError:
+            return _real_system(eqs, names) or "暂时解不出"
         if not sols:
             return "无解"
         lines = []
