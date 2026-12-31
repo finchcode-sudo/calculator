@@ -461,7 +461,7 @@ object Evaluator {
         }
         val n = whole(a) ?: return null
         var k = whole(b) ?: return null
-        if (k.signum() < 0 || n < k) return null
+        if (k.signum() < 0 || n < k) throw Undefined("上标要在 0 到下标之间")
         if (comb) k = k.min(n - k)
         if (k > BigInteger.valueOf(8000)) throw TooBig()
         var r = ONE
