@@ -1,0 +1,27 @@
+<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+body{margin:0;background:#222732;color:#fff;font-family:sans-serif;text-align:center;padding:16px}
+button{border:0;border-radius:10px;background:#2f3442;color:#fff;font-size:20px;padding:10px 18px;margin:4px}
+button.on,.go{background:#ffb800;color:#1a1a1a}
+#info{font-size:18px;min-height:28px;margin:8px}
+#board{display:grid;gap:6px;max-width:420px;margin:12px auto}
+canvas{background:#171a22;border-radius:12px;touch-action:none;max-width:100%}
+</style></head><body>
+<div id="info"></div>
+<canvas id="c"></canvas><div><button class="go" onclick="start()">重新开始</button></div>
+<script>
+const $=id=>document.getElementById(id);
+const c=$("c"),g=c.getContext("2d"),W=340,H=Math.max(360,Math.min(520,innerHeight-130));c.width=W;c.height=H;const at=e=>{const r=c.getBoundingClientRect();return[(e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height]};
+let y,v,pipes,score,state,t,best=+localStorage.getItem('fly')||0;const GAP=140;
+function start(){y=H/2;v=0;pipes=[];score=0;state='ready';t=0}
+c.onpointerdown=()=>{if(state==='over')return start();state='play';v=-6};
+function step(){v+=.32;y+=v;if(t++%95===0)pipes.push({x:W,h:40+Math.random()*(H-GAP-80)});
+for(const p of pipes){p.x-=2.2;if(!p.done&&p.x+50<80){p.done=true;score++;best=Math.max(best,score);localStorage.setItem('fly',best)}
+if(p.x<92&&p.x+50>68&&(y-12<p.h||y+12>p.h+GAP))state='over'}if(y>H-12||y<12)state='over';pipes=pipes.filter(p=>p.x>-60)}
+function loop(){if(state==='play')step();g.clearRect(0,0,W,H);g.fillStyle='#3a9d5d';pipes.forEach(p=>{g.fillRect(p.x,0,50,p.h);g.fillRect(p.x,p.h+GAP,50,H)});
+g.fillStyle='#ffb800';g.beginPath();g.arc(80,y,12,0,7);g.fill();
+$('info').textContent=(state==='ready'?'点屏幕起飞　':state==='over'?'撞到了，点屏幕再来　':'')+'得分 '+score+'　最高 '+best;requestAnimationFrame(loop)}
+start();loop();
+</script></body></html>

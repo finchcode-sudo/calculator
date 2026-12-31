@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 
 private val GAMES = listOf(
+    "合成" to "merge", "叠牌消" to "stack", "飞跃" to "fly", "倒水" to "water", "节奏" to "beat",
     "2048" to "2048", "数独" to "sudoku", "24点" to "24", "扫雷" to "mines", "贪吃蛇" to "snake", "华容道" to "slide"
 )
 
@@ -39,7 +40,7 @@ private val GAMES = listOf(
 @Composable
 internal fun GamesView(onClose: () -> Unit) {
     BackHandler(onBack = onClose)
-    var game by rememberSaveable { mutableStateOf("2048") }
+    var game by rememberSaveable { mutableStateOf("merge") }
 
     Column(
         Modifier
@@ -76,6 +77,7 @@ internal fun GamesView(onClose: () -> Unit) {
                     WebView(context).apply {
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true // 保存进度
+                        settings.mediaPlaybackRequiresUserGesture = false
                         loadUrl("file:///android_asset/games/$game/index.html")
                     }
                 },

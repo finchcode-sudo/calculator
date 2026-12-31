@@ -1,0 +1,29 @@
+<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+body{margin:0;background:#222732;color:#fff;font-family:sans-serif;text-align:center;padding:16px}
+button{border:0;border-radius:10px;background:#2f3442;color:#fff;font-size:20px;padding:10px 18px;margin:4px}
+button.on,.go{background:#ffb800;color:#1a1a1a}
+#info{font-size:18px;min-height:28px;margin:8px}
+#board{display:grid;gap:6px;max-width:420px;margin:12px auto}
+canvas{background:#171a22;border-radius:12px;touch-action:none;max-width:100%}
+</style></head><body>
+<div id="info"></div>
+<canvas id="c"></canvas><div><button class="go" onclick="start()">重新开始</button></div>
+<script>
+const $=id=>document.getElementById(id);
+const c=$("c"),g=c.getContext("2d"),W=340,H=Math.max(360,Math.min(520,innerHeight-130));c.width=W;c.height=H;const at=e=>{const r=c.getBoundingClientRect();return[(e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height]};
+const ICON=['🍎','🍋','🍇','🍉','🍓','🥝','🍑','🍍','🥥','🍒'],S=44;let tiles,slot,over;
+const covers=(a,b)=>a.z>b.z&&Math.abs(a.x-b.x)<S&&Math.abs(a.y-b.y)<S,free=t=>!tiles.some(o=>covers(o,t));
+function start(){const spots=[];[[6,6],[5,5],[6,5],[5,4]].forEach(([cols,rows],z)=>{for(let r=0;r<rows;r++)for(let k=0;k<cols;k++)spots.push({x:(W-cols*S)/2+k*S,y:20+(6-rows)*S/2+r*S,z})});
+const n=90,p=spots.sort(()=>Math.random()-.5).slice(0,n).sort((a,b)=>a.z-b.z),kinds=[];for(let i=0;i<n/3;i++)kinds.push(i%10,i%10,i%10);kinds.sort(()=>Math.random()-.5);
+tiles=p.map((t,i)=>({...t,k:kinds[i]}));slot=[];over='';draw()}
+function tile(x,y,k,dim){g.fillStyle=dim?'#555b6b':'#eef';g.beginPath();g.roundRect(x+1,y+1,S-3,S-3,8);g.fill();g.globalAlpha=dim?.45:1;g.font='26px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillStyle='#000';g.fillText(ICON[k],x+S/2,y+S/2);g.globalAlpha=1}
+function draw(){g.clearRect(0,0,W,H);tiles.forEach(t=>tile(t.x,t.y,t.k,!free(t)));const y=H-S-10,x0=(W-7*46)/2;for(let i=0;i<7;i++){g.strokeStyle='#ffb800';g.strokeRect(x0+i*46,y,45,S);if(i<slot.length)tile(x0+i*46,y,slot[i])}
+$('info').textContent=over||'凑三个相同的消除，剩 '+tiles.length+' 张'}
+c.onpointerdown=e=>{if(over)return;const[x,y]=at(e),t=[...tiles].reverse().find(t=>x>=t.x&&x<t.x+S&&y>=t.y&&y<t.y+S);if(!t||!free(t))return;tiles.splice(tiles.indexOf(t),1);
+const i=slot.lastIndexOf(t.k);i<0?slot.push(t.k):slot.splice(i+1,0,t.k);if(slot.filter(k=>k===t.k).length===3)slot=slot.filter(k=>k!==t.k);
+if(!tiles.length&&!slot.length)over='全部消除，胜利！';else if(slot.length>=7)over='槽满了，再来一局';draw()};
+start();
+</script></body></html>

@@ -1,0 +1,35 @@
+<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+body{margin:0;background:#222732;color:#fff;font-family:sans-serif;text-align:center;padding:16px}
+button{border:0;border-radius:10px;background:#2f3442;color:#fff;font-size:20px;padding:10px 18px;margin:4px}
+button.on,.go{background:#ffb800;color:#1a1a1a}
+#info{font-size:18px;min-height:28px;margin:8px}
+#board{display:grid;gap:6px;max-width:420px;margin:12px auto}
+canvas{background:#171a22;border-radius:12px;touch-action:none;max-width:100%}
+</style></head><body>
+<div id="info"></div>
+<canvas id="c"></canvas><div><button class="go" onclick="start()">重新开始</button></div>
+<script>
+const $=id=>document.getElementById(id);
+const c=$("c"),g=c.getContext("2d"),W=340,H=Math.max(360,Math.min(520,innerHeight-130));c.width=W;c.height=H;const at=e=>{const r=c.getBoundingClientRect();return[(e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height]};
+const R=[13,18,24,30,37,45,54,64,75,88],COL=['#f66','#f9a','#b7f','#fb3','#f83','#e44','#ee8','#fbc','#fd4','#4c6'],TOP=70;
+let balls,next,x,score,cool,over,high;const rnd=()=>Math.random()*4|0;
+function start(){balls=[];next=rnd();x=W/2;score=0;cool=0;over=false;high=0}
+function move(e){x=at(e)[0]}c.onpointerdown=move;c.onpointermove=move;
+c.onpointerup=e=>{move(e);if(over||cool>0)return;const r=R[next];balls.push({x:Math.max(r,Math.min(W-r,x))+Math.random()-.5,y:40,vx:0,vy:0,l:next,age:0});next=rnd();cool=25};
+function physics(){for(const b of balls){b.vy+=.35;b.vx*=.99;b.vy*=.99;b.x+=b.vx;b.y+=b.vy;b.age++}
+for(let k=0;k<6;k++){for(let i=0;i<balls.length;i++){const a=balls[i];if(a.dead)continue;for(let j=i+1;j<balls.length;j++){const b=balls[j];if(b.dead)continue;
+let dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||.01,m=R[a.l]+R[b.l];if(d>=m)continue;
+if(a.l===b.l&&a.l<R.length-1){a.x+=dx/2;a.y+=dy/2;a.l++;a.vx=(a.vx+b.vx)/2;a.vy=-1;b.dead=true;score+=a.l*(a.l+1)/2;continue}
+const nx=dx/d,ny=dy/d,p=(m-d)*.8,ma=R[a.l]**2,mb=R[b.l]**2,wa=mb/(ma+mb),wb=1-wa;a.x-=nx*p*wa;a.y-=ny*p*wa;b.x+=nx*p*wb;b.y+=ny*p*wb;
+const v=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;if(v<0){a.vx+=nx*v*wa;a.vy+=ny*v*wa;b.vx-=nx*v*wb;b.vy-=ny*v*wb}}}
+for(const b of balls){const r=R[b.l];if(b.x<r){b.x=r;b.vx=Math.abs(b.vx)*.2}if(b.x>W-r){b.x=W-r;b.vx=-Math.abs(b.vx)*.2}if(b.y>H-r){b.y=H-r;if(b.vy>0)b.vy=-b.vy*.2;b.vx*=.95}}}
+balls=balls.filter(b=>!b.dead)}
+function ball(px,py,l){g.fillStyle=COL[l];g.beginPath();g.arc(px,py,R[l],0,7);g.fill();g.fillStyle='#222';g.font='bold '+Math.max(11,R[l]*.5)+'px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(l+1,px,py)}
+function loop(){if(!over){cool--;physics();high=balls.some(b=>b.age>90&&b.y-R[b.l]<TOP)?high+1:0;if(high>90)over=true}
+g.clearRect(0,0,W,H);g.strokeStyle=high?'#f66':'#555';g.beginPath();g.moveTo(0,TOP);g.lineTo(W,TOP);g.stroke();balls.forEach(b=>ball(b.x,b.y,b.l));if(!over&&cool<=0)ball(Math.max(R[next],Math.min(W-R[next],x)),40,next);
+$('info').textContent=(over?'结束！':'')+'得分 '+score;requestAnimationFrame(loop)}
+start();loop();
+</script></body></html>
