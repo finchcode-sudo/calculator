@@ -972,7 +972,7 @@ private const val TOO_BIG = "结果过大"
 private const val BUSY = "计算中…"
 
 private fun resultOf(expr: String): String = try {
-    Evaluator.evaluate(expr)?.let { Evaluator.format(it, ", ") } ?: ""
+    Evaluator.evaluate(expr)?.let { Evaluator.format(it, ",") } ?: ""
 } catch (e: Evaluator.TooBig) {
     TOO_BIG
 } catch (e: Evaluator.Undefined) {
