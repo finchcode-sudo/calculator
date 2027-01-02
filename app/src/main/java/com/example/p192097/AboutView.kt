@@ -66,6 +66,18 @@ internal fun AboutView(onClose: () -> Unit) {
                 Text("版本 $version", color = TextLight, fontSize = 16.sp)
                 Link(REPO)
             }
+            Section("功能") {
+                listOf(
+                    "科学计算：分数、乘方、开方、对数、三角与度分秒",
+                    "解方程、方程组、不等式，绘制函数图像",
+                    "微积分、矩阵、复数、集合、统计",
+                    "单位转换、日期计算、历史记录"
+                ).forEach { Text(it, color = TextSoft, fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp)) }
+            }
+            Section("小游戏") {
+                Text("俄罗斯方块、合成、叠牌消、飞跃、倒水、节奏、24点、扫雷、贪吃蛇、华容道为本应用自带实现", color = TextSoft, fontSize = 15.sp)
+                Text("2048、数独来自开源项目，见下方致谢", color = TextGray, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
+            }
             Section("开源许可与致谢") {
                 LIBS.forEach {
                     Text("${it.name}（${it.license}）", color = TextLight, fontSize = 16.sp, modifier = Modifier.padding(top = 12.dp))
