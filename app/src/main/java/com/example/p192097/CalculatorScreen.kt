@@ -157,6 +157,8 @@ fun CalculatorScreen() {
             activity?.finish()
         }
     }
+    // 菜单开着时，返回键先收起菜单
+    BackHandler(enabled = drawerState.isOpen) { scope.launch { drawerState.close() } }
 
     LaunchedEffect(Unit) { Cas.warmUp(context) }
     LaunchedEffect(version) {
@@ -304,7 +306,7 @@ fun CalculatorScreen() {
 
     ModalNavigationDrawer(
         drawerState = drawerState,
-        gesturesEnabled = false,
+        gesturesEnabled = drawerState.isOpen,
         drawerContent = {
             ModalDrawerSheet(
                 modifier = Modifier.fillMaxWidth(0.62f),
