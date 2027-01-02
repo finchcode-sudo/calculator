@@ -8,6 +8,8 @@ from sympy.printing.str import StrPrinter
 from sympy.matrices.exceptions import NonInvertibleMatrixError, ShapeError
 from sympy.matrices.matrixbase import MatrixBase
 from sympy import (
+    exp,
+    Dummy,
     nan, zoo, FiniteSet, Intersection, Union,
     Abs, E, Float, I, Integer, Integral, Limit, Matrix, Mod, Poly, Product, Rational, S, Sum,
     Symbol, acos, asin, atan, binomial, cos, diff, factorial, factorial2, ff, gcd,
@@ -547,6 +549,23 @@ def _curve(f, x, y):
     return "\n".join(lines) or "暂时解不出"
 
 
+def _single_log(f, v):
+    """只含一个 ln(a·v+b) 且对它是一次时直接反解；solve 遇到嵌套对数的系数会算不完"""
+    logs = [a for a in f.atoms(log) if v in a.free_symbols]
+    if len(logs) != 1:
+        return None
+    u = Dummy("u")
+    g = f.subs(logs[0], u)
+    inner = logs[0].args[0]
+    if v in g.free_symbols or g.free_symbols - {u} or not g.is_polynomial(u) or Poly(g, u).degree() != 1:
+        return None
+    if not inner.is_polynomial(v) or Poly(inner, v).degree() != 1:
+        return None
+    a, b = Poly(g, u).all_coeffs()
+    c, d = Poly(inner, v).all_coeffs()
+    return [(exp(-b / a) - d) / c]
+
+
 def solve_equation(left, right):
     try:
         f = eval(left) - eval(right)
@@ -554,6 +573,13 @@ def solve_equation(left, right):
         if x in f.free_symbols and y in f.free_symbols:
             return _curve(f, x, y)
         v = _var(f)
+        nested = any(a.args[0].has(log) for a in f.atoms(log))
+        direct = _single_log(f, v) if nested else None
+        if direct:
+            value = direct[0].evalf(12)
+            exact = _text(direct[0])
+            head = [_text(v) + " = " + exact] if len(exact) <= 90 else []
+            return "\n".join(head + [_text(v) + " ≈ " + _text(value)])
         f = simplify(f)
         top = f.as_numer_denom()[0].expand()
         if top.could_extract_minus_sign():
