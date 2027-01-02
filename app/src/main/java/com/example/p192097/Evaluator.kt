@@ -125,13 +125,22 @@ object Evaluator {
                         }
                     }
                     val v = s.substring(i, j).toDoubleOrNull() ?: return null
+                    // 度分秒：每个数按自己后面的单位换成度，连写的相加（1°30′ = 1.5°）
                     var k = j
-                    var deg = 0.0; var min = 0.0; var sec = 0.0; var has = false
-                    while (k < n && (s[k] == '°' || s[k] == '′' || s[k] == '″')) {
-                        when (s[k]) { '°' -> deg = 1.0; '′' -> min = 1.0; '″' -> sec = 1.0 }
-                        has = true; k++
+                    var angle = 0.0
+                    var has = false
+                    var num = v
+                    while (k < n && s[k] in "°′″") {
+                        angle += num / when (s[k]) { '°' -> 1.0; '′' -> 60.0; else -> 3600.0 }
+                        has = true
+                        k++
+                        var m = k
+                        while (m < n && (s[m].isDigit() || s[m] == '.')) m++
+                        if (m == k || m >= n || s[m] !in "°′″") continue
+                        num = s.substring(k, m).toDoubleOrNull() ?: return null
+                        k = m
                     }
-                    if (has) out.add(Token(T.ANGLE, "angle", v + min / 60.0 + sec / 3600.0))
+                    if (has) out.add(Token(T.ANGLE, "angle", angle))
                     else out.add(Token(T.NUM, "num", v, parseExact(s.substring(i, j))))
                     i = k
                 }
