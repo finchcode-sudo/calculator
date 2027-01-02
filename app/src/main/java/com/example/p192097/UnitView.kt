@@ -5,8 +5,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -40,8 +44,14 @@ import androidx.compose.ui.unit.sp
 /** 单位转换器 */
 @Composable
 internal fun UnitView(onClose: () -> Unit) {
-    BackHandler(onBack = onClose)
-    var tab by rememberSaveable { mutableStateOf(0) }
+    // -1 表示在分类网格
+    var tab by rememberSaveable { mutableStateOf(-1) }
+    val back = { if (tab < 0) onClose() else tab = -1 }
+    BackHandler(onBack = back)
+    if (tab < 0) {
+        CategoryGrid(onClose) { tab = it }
+        return
+    }
     val category = Units.categories[tab]
     var from by rememberSaveable(tab) { mutableStateOf(category.from) }
     var to by rememberSaveable(tab) { mutableStateOf(category.to) }
@@ -68,26 +78,9 @@ internal fun UnitView(onClose: () -> Unit) {
                 "←",
                 color = TextLight,
                 fontSize = 26.sp,
-                modifier = Modifier.align(Alignment.CenterStart).clickable { onClose() }.padding(horizontal = 16.dp, vertical = 8.dp)
+                modifier = Modifier.align(Alignment.CenterStart).clickable { back() }.padding(horizontal = 16.dp, vertical = 8.dp)
             )
-            Text("单位转换器", color = TextLight, fontSize = 20.sp, modifier = Modifier.align(Alignment.Center))
-        }
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Units.categories.forEachIndexed { i, c ->
-                Text(
-                    c.name,
-                    color = if (i == tab) androidx.compose.ui.graphics.Color.Black else TextSoft,
-                    fontSize = 16.sp,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(if (i == tab) Yellow else BgMain)
-                        .clickable { tab = i }
-                        .padding(horizontal = 18.dp, vertical = 8.dp)
-                )
-            }
+            Text(category.name + "转换", color = TextLight, fontSize = 20.sp, modifier = Modifier.align(Alignment.Center))
         }
         Box(Modifier.fillMaxWidth().background(BgKey), contentAlignment = Alignment.Center) {
             Row(Modifier.fillMaxWidth()) {
@@ -165,6 +158,66 @@ internal fun UnitView(onClose: () -> Unit) {
                 }
                 Column(Modifier.weight(1f)) {
                     listOf("C", "⌫").forEach { k -> Key(k, Modifier.fillMaxWidth().weight(1f)) { input = Units.type(input, k) } }
+                }
+            }
+        }
+    }
+}
+
+private val ICONS = mapOf(
+    "长度" to "📏",
+    "面积" to "🔲",
+    "体积" to "🧊",
+    "质量" to "⚖️",
+    "温度" to "🌡️",
+    "进制" to "🔢",
+    "速度" to "🚀",
+    "时间" to "⏱️",
+    "数据" to "💾",
+    "压强" to "🎈",
+    "能量" to "🔥",
+    "功率" to "⚡",
+    "力" to "💪",
+    "角度" to "📐",
+    "频率" to "📶"
+)
+
+@Composable
+private fun CategoryGrid(onClose: () -> Unit, onPick: (Int) -> Unit) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(BgMain)
+            // 挡住下面界面的点击
+            .pointerInput(Unit) { detectTapGestures { } }
+    ) {
+        Box(Modifier.fillMaxWidth().height(56.dp)) {
+            Text(
+                "←",
+                color = TextLight,
+                fontSize = 26.sp,
+                modifier = Modifier.align(Alignment.CenterStart).clickable { onClose() }.padding(horizontal = 16.dp, vertical = 8.dp)
+            )
+            Text("单位转换器", color = TextLight, fontSize = 20.sp, modifier = Modifier.align(Alignment.Center))
+        }
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(3),
+            contentPadding = PaddingValues(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            itemsIndexed(Units.categories) { i, c ->
+                Column(
+                    Modifier
+                        .aspectRatio(1f)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(BgKey)
+                        .clickable { onPick(i) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(ICONS[c.name] ?: "🔁", fontSize = 36.sp)
+                    Text(c.name, color = TextLight, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
                 }
             }
         }
