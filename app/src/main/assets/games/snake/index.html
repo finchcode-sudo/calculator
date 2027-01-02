@@ -7,26 +7,33 @@ button{border:0;border-radius:10px;background:#1e1e1e;color:#fff;font-size:20px;
 button.on,.go{background:#277af7;color:#fff}
 #info{font-size:18px;min-height:28px;margin:8px}
 #board{display:grid;gap:6px;max-width:420px;margin:12px auto}
-canvas{background:#121212;border-radius:12px;max-width:100%;touch-action:none}.pad button{width:72px}
+canvas{background:#1f7a3a;border-radius:12px;max-width:100%;touch-action:none}.pad button{width:72px}
 </style></head><body>
 <div id="info"></div>
-<canvas id="c" width="340" height="340"></canvas><div class="pad"><button data-d="0,-1">▲</button><br><button data-d="-1,0">◀</button><button data-d="0,1">▼</button><button data-d="1,0">▶</button></div><button class="go" onclick="start()">开始</button>
+<canvas id="c" width="340" height="340"></canvas><div class="pad"><button data-d="0,-1">▲</button><br><button data-d="-1,0">◀</button><button data-d="0,1">▼</button><button data-d="1,0">▶</button></div><button class="go" onclick="start()">开始</button><button onclick="restart()">回第 1 关</button>
 <script>
 const $=id=>document.getElementById(id);
-const N=17,S=20,g=$('c').getContext('2d');let s,d,next,food,rocks,timer,best=+localStorage.getItem('snake')||0;
+const N=17,S=20,g=$('c').getContext('2d');let level=+localStorage.getItem('snakeLevel')||1,eaten,score=0,running=false,fresh=false,passed=false,s,d,next,food,rocks,timer,best=+localStorage.getItem('snake')||0;
 function put(){do food=[Math.random()*N|0,Math.random()*N|0];while(s.some(p=>p+''==food+'')||rocks.some(p=>p+''==food+''))}
-// 障碍物不贴边、彼此不相邻（含斜向），这样不会把食物围死；也不放在蛇头附近
-function rock(){for(let i=0;i<200;i++){const r=[1+(Math.random()*(N-2)|0),1+(Math.random()*(N-2)|0)],near=(p,n)=>Math.abs(p[0]-r[0])<=n&&Math.abs(p[1]-r[1])<=n;
-if(!rocks.some(p=>near(p,1))&&!s.some(p=>near(p,1))&&!near(s[0],3)&&!(food&&near(food,0))){rocks.push(r);return}}}
-function draw(){g.clearRect(0,0,340,340);g.fillStyle='#f66';g.fillRect(food[0]*S+2,food[1]*S+2,16,16);g.fillStyle='#8a92a6';rocks.forEach(p=>g.fillRect(p[0]*S+1,p[1]*S+1,18,18));g.fillStyle='#ffb800';s.forEach(p=>g.fillRect(p[0]*S+1,p[1]*S+1,18,18))}
-function info(t){$('info').textContent=(t||'')+' 得分 '+(s.length-3)+'　最高 '+best}
-function step(){d=next;const h=[s[0][0]+d[0],s[0][1]+d[1]],eat=h+''==food+'';
-if(h[0]<0||h[1]<0||h[0]>=N||h[1]>=N||rocks.some(p=>p+''==h+'')||s.slice(0,eat?s.length:-1).some(p=>p+''==h+'')){clearInterval(timer);info('撞到了！');return}
-s.unshift(h);if(eat){if((s.length-3)%3===0)rock();put();best=Math.max(best,s.length-3);localStorage.setItem('snake',best)}else s.pop();draw();info()}
-function reset(){clearInterval(timer);s=[[8,8],[7,8],[6,8]];d=next=[1,0];food=null;rocks=[];for(let i=0;i<8;i++)rock();put();draw();info()}
-function start(){reset();timer=setInterval(step,160)}
+// 障碍是一段段墙条；墙条之间（含穿屏相邻）不挨着，地图就不会被隔断
+const gap=(a,b)=>Math.min(Math.abs(a-b),N-Math.abs(a-b));
+function wall(){for(let i=0;i<300;i++){const flat=Math.random()<.5,len=4+(Math.random()*3|0),x=Math.random()*(flat?N-len+1:N)|0,y=Math.random()*(flat?N:N-len+1)|0,
+bar=[...Array(len)].map((_,k)=>flat?[x+k,y]:[x,y+k]);
+if(bar.every(c=>!rocks.some(p=>gap(p[0],c[0])<=1&&gap(p[1],c[1])<=1)&&!(c[1]===8&&c[0]>=4&&c[0]<=13)&&!s.some(p=>gap(p[0],c[0])<=1&&gap(p[1],c[1])<=1))){rocks.push(...bar);return}}}
+function draw(){g.clearRect(0,0,340,340);g.fillStyle='#f66';g.fillRect(food[0]*S+2,food[1]*S+2,16,16);rocks.forEach(p=>{g.fillStyle='#3d6fe0';g.fillRect(p[0]*S,p[1]*S,S,S);g.fillStyle='#bcd2ff';g.fillRect(p[0]*S+4,p[1]*S+4,S-8,S-8)});g.fillStyle='#ffb800';s.forEach(p=>g.fillRect(p[0]*S+1,p[1]*S+1,18,18))}
+function info(t){$('info').textContent=(t||'')+'第 '+level+' 关 '+eaten+'/'+goal()+'　得分 '+score+'　最高 '+best}
+// 关卡越高：要吃的越多、障碍越多、速度越快
+const goal=()=>Math.min(12,4+level);
+function step(){d=next;const h=[(s[0][0]+d[0]+N)%N,(s[0][1]+d[1]+N)%N],eat=h+''==food+'';
+if(rocks.some(p=>p+''==h+'')||s.slice(0,eat?s.length:-1).some(p=>p+''==h+'')){clearInterval(timer);running=false;info('撞到了！');return}
+s.unshift(h);if(eat){eaten++;score++;best=Math.max(best,score);localStorage.setItem('snake',best);
+if(eaten>=goal()){level++;localStorage.setItem('snakeLevel',level);reset();fresh=true;passed=true;info('过关！点开始　');return}put()}else s.pop();draw();info()}
+function reset(){clearInterval(timer);running=false;eaten=0;s=[[8,8],[7,8],[6,8]];d=next=[1,0];food=null;rocks=[];for(let i=0;i<Math.min(8,2+level);i++)wall();put();draw();info()}
+// 撞到后点开始重打本关；过关后直接进下一关
+function start(){if(running)return;if(!fresh)reset();if(!passed)score=0;fresh=passed=false;running=true;info();timer=setInterval(step,Math.max(80,190-level*12))}
+function restart(){level=1;localStorage.setItem('snakeLevel',1);score=0;passed=false;reset();fresh=true}
 function turn(x,y){if(x!==-d[0]||y!==-d[1])next=[x,y]}
 document.querySelectorAll('[data-d]').forEach(b=>b.onpointerdown=()=>turn(...b.dataset.d.split(',').map(Number)));
 let t;$('c').ontouchstart=e=>t=e.touches[0];$('c').ontouchend=e=>{const x=e.changedTouches[0].clientX-t.clientX,y=e.changedTouches[0].clientY-t.clientY;if(Math.max(Math.abs(x),Math.abs(y))>20)Math.abs(x)>Math.abs(y)?turn(Math.sign(x),0):turn(0,Math.sign(y))};
-reset();
+reset();fresh=true;
 </script></body></html>
