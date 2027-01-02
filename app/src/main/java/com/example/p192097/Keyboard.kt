@@ -79,6 +79,7 @@ private val GRID_ROWS: List<List<CKey?>> = listOf(
     listOf(CKey("#defint", "∫"), CKey("#int", "∫"), CKey("#deriv", "′"), k(">"), CKey("⩾", ">=")),
     listOf(k("<"), CKey("⩽", "<="), k(":"), CKey("#sum", "Σ"), CKey("#prod", "Π")),
     listOf(CKey("#matrix", "["), CKey("•", "·"), CKey("叉积", "×"), k("统计"), CKey("#lim", "lim(")),
+    listOf(k("∩"), k("∪"), k(","), k("{"), k("}")),
     // ---- a-z ----
     listOf(k("a"), k("b"), k("c"), k("k"), k("m")),
     listOf(k("n"), k("ρ"), k("θ"), null, null)
@@ -115,7 +116,7 @@ private val SLOTTED = mapOf(
 )
 
 private val SECTION_LABELS = listOf("+−\n×÷", "f", "a-z", "f(x)")
-private val SECTION_STARTS = listOf(0, 9, 14, 16)
+private val SECTION_STARTS = listOf(0, 9, 15, 17)
 
 @Composable
 internal fun KeyboardArea(modifier: Modifier = Modifier, onKey: (CKey) -> Unit) {

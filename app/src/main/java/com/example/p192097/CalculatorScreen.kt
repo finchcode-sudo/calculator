@@ -160,6 +160,11 @@ fun CalculatorScreen() {
 
     LaunchedEffect(Unit) { Cas.warmUp(context) }
     LaunchedEffect(version) {
+        val text = editor.plainText()
+        if (Sets.handles(text)) {
+            result = withContext(Dispatchers.Default) { Sets.evaluate(text) ?: "" }
+            return@LaunchedEffect
+        }
         val expr = editor.expression()
         var r = withContext(Dispatchers.Default) { resultOf(expr) }
         result = r
