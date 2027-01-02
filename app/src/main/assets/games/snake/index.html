@@ -13,14 +13,17 @@ canvas{background:#171a22;border-radius:12px;max-width:100%;touch-action:none}.p
 <canvas id="c" width="340" height="340"></canvas><div class="pad"><button data-d="0,-1">▲</button><br><button data-d="-1,0">◀</button><button data-d="0,1">▼</button><button data-d="1,0">▶</button></div><button class="go" onclick="start()">开始</button>
 <script>
 const $=id=>document.getElementById(id);
-const N=17,S=20,g=$('c').getContext('2d');let s,d,next,food,timer,best=+localStorage.getItem('snake')||0;
-function put(){do food=[Math.random()*N|0,Math.random()*N|0];while(s.some(p=>p+''==food+''))}
-function draw(){g.clearRect(0,0,340,340);g.fillStyle='#f66';g.fillRect(food[0]*S+2,food[1]*S+2,16,16);g.fillStyle='#ffb800';s.forEach(p=>g.fillRect(p[0]*S+1,p[1]*S+1,18,18))}
+const N=17,S=20,g=$('c').getContext('2d');let s,d,next,food,rocks,timer,best=+localStorage.getItem('snake')||0;
+function put(){do food=[Math.random()*N|0,Math.random()*N|0];while(s.some(p=>p+''==food+'')||rocks.some(p=>p+''==food+''))}
+// 障碍物不贴边、彼此不相邻（含斜向），这样不会把食物围死；也不放在蛇头附近
+function rock(){for(let i=0;i<200;i++){const r=[1+(Math.random()*(N-2)|0),1+(Math.random()*(N-2)|0)],near=(p,n)=>Math.abs(p[0]-r[0])<=n&&Math.abs(p[1]-r[1])<=n;
+if(!rocks.some(p=>near(p,1))&&!s.some(p=>near(p,1))&&!near(s[0],3)&&!(food&&near(food,0))){rocks.push(r);return}}}
+function draw(){g.clearRect(0,0,340,340);g.fillStyle='#f66';g.fillRect(food[0]*S+2,food[1]*S+2,16,16);g.fillStyle='#8a92a6';rocks.forEach(p=>g.fillRect(p[0]*S+1,p[1]*S+1,18,18));g.fillStyle='#ffb800';s.forEach(p=>g.fillRect(p[0]*S+1,p[1]*S+1,18,18))}
 function info(t){$('info').textContent=(t||'')+' 得分 '+(s.length-3)+'　最高 '+best}
 function step(){d=next;const h=[s[0][0]+d[0],s[0][1]+d[1]],eat=h+''==food+'';
-if(h[0]<0||h[1]<0||h[0]>=N||h[1]>=N||s.slice(0,eat?s.length:-1).some(p=>p+''==h+'')){clearInterval(timer);info('撞到了！');return}
-s.unshift(h);if(eat){put();best=Math.max(best,s.length-3);localStorage.setItem('snake',best)}else s.pop();draw();info()}
-function reset(){clearInterval(timer);s=[[8,8],[7,8],[6,8]];d=next=[1,0];put();draw();info()}
+if(h[0]<0||h[1]<0||h[0]>=N||h[1]>=N||rocks.some(p=>p+''==h+'')||s.slice(0,eat?s.length:-1).some(p=>p+''==h+'')){clearInterval(timer);info('撞到了！');return}
+s.unshift(h);if(eat){if((s.length-3)%3===0)rock();put();best=Math.max(best,s.length-3);localStorage.setItem('snake',best)}else s.pop();draw();info()}
+function reset(){clearInterval(timer);s=[[8,8],[7,8],[6,8]];d=next=[1,0];food=null;rocks=[];for(let i=0;i<8;i++)rock();put();draw();info()}
 function start(){reset();timer=setInterval(step,160)}
 function turn(x,y){if(x!==-d[0]||y!==-d[1])next=[x,y]}
 document.querySelectorAll('[data-d]').forEach(b=>b.onpointerdown=()=>turn(...b.dataset.d.split(',').map(Number)));
