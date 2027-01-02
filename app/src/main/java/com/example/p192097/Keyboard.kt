@@ -145,14 +145,14 @@ internal fun KeyboardArea(modifier: Modifier = Modifier, onKey: (CKey) -> Unit) 
                 Box(
                     Modifier
                         .size(39.dp)
-                        .clip(RoundedCornerShape(9.dp))
+                        .clip(RoundedCornerShape(14.dp))
                         .background(if (on) Yellow else BgKey)
                         .clickable { scope.launch { state.scrollTo(starts[i]) } },
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         label,
-                        color = if (on) Color(0xFF15151A) else TextSoft,
+                        color = if (on) Color.White else TextSoft,
                         fontSize = if (i == 0) 15.sp else 18.sp,
                         lineHeight = if (i == 0) 15.sp else 20.sp,
                         textAlign = TextAlign.Center
@@ -161,7 +161,7 @@ internal fun KeyboardArea(modifier: Modifier = Modifier, onKey: (CKey) -> Unit) 
             }
         }
         // 按键总数不多，一次性排好，滑动时不再临时创建
-        Column(Modifier.weight(1f).fillMaxHeight().background(BgKey).verticalScroll(state)) {
+        Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(state).padding(end = 3.dp)) {
             GRID_ROWS.forEach { row ->
                 Row(Modifier.fillMaxWidth().height(rowH)) {
                     row.forEach { key ->
@@ -190,14 +190,12 @@ internal fun KeyboardArea(modifier: Modifier = Modifier, onKey: (CKey) -> Unit) 
 
 @Composable
 private fun Cell(modifier: Modifier, onClick: (() -> Unit)?, content: @Composable () -> Unit) {
-    val line = Divider
+    // 圆角卡片按键
     Box(
         modifier
-            .drawBehind {
-                val w = 1.dp.toPx()
-                drawLine(line, Offset(size.width, 0f), Offset(size.width, size.height), w)
-                drawLine(line, Offset(0f, size.height), Offset(size.width, size.height), w)
-            }
+            .padding(3.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(BgKey)
             .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier),
         contentAlignment = Alignment.Center
     ) { content() }

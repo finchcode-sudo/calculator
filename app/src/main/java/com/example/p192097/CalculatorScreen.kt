@@ -91,15 +91,15 @@ internal object UiTheme {
     var isLight by mutableStateOf(false)
 }
 
-internal val Yellow = Color(0xFFFFB800)
+internal val Yellow = Color(0xFF277AF7)
 
-internal val BgMain: Color get() = if (UiTheme.isLight) Color(0xFFF5F6FA) else Color(0xFF222732)
-internal val BgKey: Color get() = if (UiTheme.isLight) Color(0xFFFFFFFF) else Color(0xFF2F3442)
-internal val Divider: Color get() = if (UiTheme.isLight) Color(0xFFE2E4EC) else Color(0xFF272B37)
-internal val TextGray: Color get() = if (UiTheme.isLight) Color(0xFF757575) else Color(0xFF9EA3B5)
-internal val TextLight: Color get() = if (UiTheme.isLight) Color(0xFF1A1A1A) else Color(0xFFFFFFFF)
-internal val TextSoft: Color get() = if (UiTheme.isLight) Color(0xFF3A4060) else Color(0xFFCDD2F0)
-private val DrawerBg: Color get() = if (UiTheme.isLight) Color(0xFFFFFFFF) else Color(0xFF222732)
+internal val BgMain: Color get() = if (UiTheme.isLight) Color(0xFFF7F7F7) else Color(0xFF000000)
+internal val BgKey: Color get() = if (UiTheme.isLight) Color(0xFFFFFFFF) else Color(0xFF1E1E1E)
+internal val Divider: Color get() = if (UiTheme.isLight) Color(0xFFE8E8E8) else Color(0xFF2D2D2D)
+internal val TextGray: Color get() = if (UiTheme.isLight) Color(0xFF999999) else Color(0xFF8A8A8A)
+internal val TextLight: Color get() = if (UiTheme.isLight) Color(0xFF000000) else Color(0xFFF2F2F2)
+internal val TextSoft: Color get() = if (UiTheme.isLight) Color(0xFF333333) else Color(0xFFD8D8D8)
+private val DrawerBg: Color get() = if (UiTheme.isLight) Color(0xFFFFFFFF) else Color(0xFF1E1E1E)
 
 private val NAV_ITEMS = listOf(
     "计算" to "calc", "教程" to "book", "单位转换" to "convert",
@@ -693,7 +693,7 @@ private fun DrawerContent(onSelect: (String) -> Unit) {
                 Modifier
                     .size(56.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFF1C1C22)),
+                    .background(Color(0xFF242424)),
                 contentAlignment = Alignment.Center
             ) {
                 AppLogoGlyph()
@@ -751,7 +751,7 @@ private fun NavItem(title: String, iconType: String, selected: Boolean, onClick:
         Modifier
             .fillMaxWidth()
             .height(52.dp)
-            .background(if (selected) Color(0xFF2A2A30) else Color.Transparent)
+            .background(if (selected) Color(0x33277AF7) else Color.Transparent)
             .clickable { onClick() },
         verticalAlignment = Alignment.CenterVertically
     ) {

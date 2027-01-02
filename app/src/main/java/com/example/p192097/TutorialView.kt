@@ -131,11 +131,11 @@ internal fun TutorialView(onClose: () -> Unit) {
                     .fillMaxWidth()
                     .padding(bottom = 16.dp)
                     .clip(RoundedCornerShape(20.dp))
-                    .background(Brush.linearGradient(listOf(Color(0xFFFFB800), Color(0xFFFF8A00))))
+                    .background(Brush.linearGradient(listOf(Color(0xFF277AF7), Color(0xFF5B9DFF))))
                     .padding(20.dp)
             ) {
-                Text("玩转计算器", color = Color(0xFF1A1A1A), fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                Text("${LESSONS.size} 节内容，从四则运算到微积分", color = Color(0xCC1A1A1A), fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
+                Text("玩转计算器", color = Color(0xFFFFFFFF), fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Text("${LESSONS.size} 节内容，从四则运算到微积分", color = Color(0xCCFFFFFF), fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
             }
             LESSONS.forEachIndexed { i, lesson ->
                 LessonCard(lesson, expanded = open == i) { open = if (open == i) -1 else i }

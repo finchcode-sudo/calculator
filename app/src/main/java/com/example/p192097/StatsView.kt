@@ -179,6 +179,6 @@ private fun Key(label: String, modifier: Modifier, primary: Boolean = false, onC
         modifier.padding(0.5.dp).background(if (primary) Yellow else BgMain.copy(alpha = 0.35f)).clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        Text(label, color = if (primary) Color.Black else TextLight, fontSize = if (label.length > 1) 19.sp else 24.sp)
+        Text(label, color = if (primary) Color.White else TextLight, fontSize = if (label.length > 1) 19.sp else 24.sp)
     }
 }

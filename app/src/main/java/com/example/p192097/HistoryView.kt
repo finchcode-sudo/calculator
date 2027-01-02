@@ -179,7 +179,7 @@ private fun Pencil() {
 private fun Button(label: String, onClick: () -> Unit) {
     Text(
         label,
-        color = Color.Black,
+        color = Color.White,
         fontSize = 17.sp,
         textAlign = TextAlign.Center,
         modifier = Modifier
